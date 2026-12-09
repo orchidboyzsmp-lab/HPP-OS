@@ -796,6 +796,233 @@ app.get('/proxy', async (req, res) => {
 });
 // ==== IN-APP BROWSER PROXY END ====
 
+// ==== HP OS DEVICE API BEGIN ====
+// Endpoints for the HP OS handheld (ESP32): /api/device/* and /api/yt/*
+// Security: every call needs the header  x-device-key: <DEVICE_KEY>  (set DEVICE_KEY on Render).
+// Optional env: DEVICE_USER (also expose that user's PRIVATE drive files), HUB_WEBHOOK_URL (forward hub commands to IFTTT/Sinric/etc),
+// YOUTUBE_API_KEY (already used by the in-app search). Optional tools on the server: sharp (npm), pdftoppm/pdfinfo (poppler), ffmpeg, yt-dlp.
+const { execFile } = require('child_process');
+let sharp = null; try { sharp = require('sharp'); } catch (e) { console.log('Device API: "sharp" not installed, images are sent un-resized.'); }
+const DEV_CACHE = path.join(DRIVE_DIR, 'devcache'), YT_DIR = path.join(DRIVE_DIR, 'yt');
+[DEV_CACHE, YT_DIR].forEach(d => { try { fs.mkdirSync(d, { recursive: true }); } catch (e) {} });
+
+// ---- auth + rate limit (device key, never the user login) ----
+const devHits = {}, devFails = {};
+const clientIp = req => (req.get('x-forwarded-for') || '').split(',').pop().trim() || req.socket.remoteAddress || '?';
+function devKeyOk(req) {
+  const want = process.env.DEVICE_KEY || '', got = String(req.get('x-device-key') || req.query.key || '');
+  return !!want && got.length === want.length && crypto.timingSafeEqual(Buffer.from(got), Buffer.from(want));
+}
+function deviceAuth(req, res, next) {
+  res.set('Cache-Control', 'no-store');
+  if (!process.env.DEVICE_KEY) return res.status(503).json({ error: 'DEVICE_KEY is not set on the server' });
+  const ip = clientIp(req), now = Date.now();
+  const f = (devFails[ip] = (devFails[ip] || []).filter(t => now - t < 600e3));
+  if (f.length >= 20) return res.status(429).json({ error: 'Too many wrong keys' });
+  if (!devKeyOk(req)) { f.push(now); return res.status(401).json({ error: 'Bad device key' }); }
+  const h = (devHits[ip] = (devHits[ip] || []).filter(t => now - t < 60000));
+  if (h.length >= 240) return res.status(429).json({ error: 'Slow down' });
+  h.push(now); next();
+}
+setInterval(() => { const n = Date.now(); [devHits, devFails].forEach(o => Object.keys(o).forEach(k => { o[k] = o[k].filter(t => n - t < 600e3); if (!o[k].length) delete o[k]; })); }, 300e3);
+
+// ---- helpers ----
+const run = (cmd, args, ms = 120000) => new Promise((ok, no) => execFile(cmd, args, { timeout: ms, maxBuffer: 8 << 20 }, (e, so, se) => e ? no(new Error((se || e.message || '').toString().slice(0, 300))) : ok(String(so))));
+const have = {}; // cached "is this tool installed"
+async function hasTool(cmd, arg = '-version') { if (have[cmd] === undefined) have[cmd] = await run(cmd, [arg], 8000).then(() => true, () => false); return have[cmd]; }
+let devBusy = Promise.resolve(); // one heavy job (resize / pdf page / ffmpeg) at a time so a small free server never overloads
+const queued = fn => { const p = devBusy.then(fn, fn); devBusy = p.catch(() => {}); return p; };
+const kindOf = f => { const t = String(f.type || '').toLowerCase(), n = String(f.name || '').toLowerCase();
+  if (t.startsWith('audio/') || /\.(wav|mp3)$/.test(n)) return 'music';
+  if (t.startsWith('image/')) return 'image';
+  if (t === 'application/pdf' || /\.pdf$/.test(n)) return 'book'; return null; };
+const deviceFiles = () => db.files.filter(f => f.disk && kindOf(f) && (f.scope === 'shared' || (process.env.DEVICE_USER && f.uploader === process.env.DEVICE_USER)));
+const findDevFile = (id, kind) => deviceFiles().find(f => f.id === String(id) && (!kind || kindOf(f) === kind));
+const sizeOf = f => { try { return fs.statSync(diskPath(f)).size; } catch (e) { return f.size || 0; } };
+const durCache = {};
+function wavSecs(file) { // read the WAV header only
+  let fd; try { fd = fs.openSync(file, 'r'); const b = Buffer.alloc(4096), n = fs.readSync(fd, b, 0, 4096, 0);
+    if (b.toString('ascii', 0, 4) !== 'RIFF') return 0;
+    let p = 12, br = 0; const total = fs.fstatSync(fd).size;
+    while (p + 8 <= n) { const id = b.toString('ascii', p, p + 4), sz = b.readUInt32LE(p + 4);
+      if (id === 'fmt ') br = b.readUInt32LE(p + 16);
+      if (id === 'data') return br ? Math.round(Math.min(sz, total - p - 8) / br) : 0;
+      p += 8 + sz + (sz & 1); }
+  } catch (e) {} finally { if (fd !== undefined) try { fs.closeSync(fd); } catch (e) {} }
+  return 0;
+}
+function durationOf(f) {
+  if (durCache[f.id] !== undefined) return durCache[f.id];
+  const size = sizeOf(f); let s = 0;
+  if (/wav/i.test(f.type + f.name)) s = wavSecs(diskPath(f)); else if (kindOf(f) === 'music') s = Math.round(size * 8 / 128000); // mp3: estimate at 128 kbps
+  return (durCache[f.id] = s);
+}
+const clampInt = (v, lo, hi, d) => { v = parseInt(v, 10); return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d; };
+const cleanTitle = n => String(n || '').replace(/\.[a-z0-9]{2,4}$/i, '').slice(0, 60);
+const jpeg = img => img.jpeg({ quality: 70, progressive: false, chromaSubsampling: '4:2:0', mozjpeg: false }).toBuffer(); // baseline JPEG: what ESP32 decoders accept
+const sendCached = (res, file, type) => { res.set({ 'Content-Type': type, 'Cache-Control': 'private, max-age=86400' }); res.sendFile(file, err => { if (err && !res.headersSent) res.status(404).json({ error: 'Missing' }); }); };
+
+app.get('/api/device/ping', deviceAuth, (req, res) => res.json({ ok: true, t: Date.now(), tools: { sharp: !!sharp } })); // also wakes a sleeping free-tier server
+
+// ---- 1. media list: compact JSON ----
+app.get('/api/device/media-list', deviceAuth, (req, res) => {
+  const type = ['music', 'image', 'book'].includes(req.query.type) ? req.query.type : null;
+  const off = clampInt(req.query.offset, 0, 1e6, 0), lim = clampInt(req.query.limit, 1, 50, 20);
+  const all = deviceFiles().filter(f => !type || kindOf(f) === type).sort((a, b) => b.t - a.t);
+  res.json({ total: all.length, offset: off, items: all.slice(off, off + lim).map(f => ({ id: f.id, title: cleanTitle(f.name), type: kindOf(f), durationSec: kindOf(f) === 'music' ? durationOf(f) : 0, sizeBytes: sizeOf(f) })) });
+});
+
+// ---- 2. download / stream: Content-Length + Range (206) so the ESP32 can read small chunks or seek by byte offset ----
+// optional ?fmt=wav44 converts music to 44.1 kHz 16-bit stereo WAV (needs ffmpeg) - the format Bluetooth A2DP wants
+app.get('/api/device/download', deviceAuth, async (req, res) => {
+  const f = findDevFile(req.query.id);
+  if (!f) return res.status(404).json({ error: 'Not found' });
+  let file = diskPath(f), type = SAFE_INLINE.test(f.type) ? f.type : 'application/octet-stream';
+  if (req.query.fmt === 'wav44' && kindOf(f) === 'music') {
+    if (!(await hasTool('ffmpeg'))) return res.status(501).json({ error: 'ffmpeg is not installed on the server' });
+    const out = path.join(DEV_CACHE, 'a_' + path.basename(f.id).replace(/[^\w-]/g, '') + '.wav');
+    if (!fs.existsSync(out)) try { await queued(() => run('ffmpeg', ['-y', '-i', file, '-vn', '-ar', '44100', '-ac', '2', '-c:a', 'pcm_s16le', out + '.tmp.wav'], 300000).then(() => fs.renameSync(out + '.tmp.wav', out))); }
+      catch (e) { return res.status(500).json({ error: 'Convert failed' }); }
+    file = out; type = 'audio/wav';
+  }
+  res.set({ 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Cache-Control': 'private, max-age=3600' });
+  res.sendFile(file, { acceptRanges: true, headers: { 'Content-Disposition': 'inline' } }, err => { if (err && !res.headersSent) res.status(404).json({ error: 'File missing' }); });
+});
+
+// ---- 3. image resized to a baseline JPEG: /api/device/image?id=..&w=240&h=320&fit=cover|contain ----
+app.get('/api/device/image', deviceAuth, async (req, res) => {
+  const f = findDevFile(req.query.id, 'image');
+  if (!f) return res.status(404).json({ error: 'Not found' });
+  if (!sharp) return res.status(501).json({ error: 'Image resizing is not installed (npm install sharp)' });
+  const w = clampInt(req.query.w, 16, 480, 240), h = clampInt(req.query.h, 16, 480, 320), fit = req.query.fit === 'contain' ? 'contain' : 'cover';
+  const out = path.join(DEV_CACHE, 'i_' + f.id.replace(/[^\w-]/g, '') + '_' + w + 'x' + h + fit + '.jpg');
+  try {
+    if (!fs.existsSync(out)) await queued(async () => fs.writeFileSync(out, await jpeg(sharp(diskPath(f), { failOn: 'none' }).rotate().resize(w, h, { fit, background: '#000' }).flatten({ background: '#000' }))));
+    sendCached(res, out, 'image/jpeg');
+  } catch (e) { res.status(500).json({ error: 'Could not convert this image' }); }
+});
+
+// ---- 4. books: PDF -> numbered screen-sized JPEG pages (needs poppler: pdftoppm + pdfinfo on the server) ----
+app.get('/api/device/book/:bookId/info', deviceAuth, async (req, res) => {
+  const f = findDevFile(req.params.bookId, 'book');
+  if (!f) return res.status(404).json({ error: 'Not found' });
+  if (!(await hasTool('pdfinfo', '-v'))) return res.status(501).json({ error: 'PDF tools (poppler-utils) are not installed on the server' });
+  try { const m = /Pages:\s+(\d+)/.exec(await run('pdfinfo', [diskPath(f)], 20000)); res.json({ id: f.id, title: cleanTitle(f.name), pages: m ? +m[1] : 0 }); }
+  catch (e) { res.status(500).json({ error: 'Could not read this PDF' }); }
+});
+app.get('/api/device/book/:bookId/page/:pageNum', deviceAuth, async (req, res) => {
+  const f = findDevFile(req.params.bookId, 'book'), pg = clampInt(String(req.params.pageNum).replace(/\.jpe?g$/i, ''), 1, 5000, 0);
+  if (!f || !pg) return res.status(404).json({ error: 'Not found' });
+  if (!(await hasTool('pdftoppm', '-v'))) return res.status(501).json({ error: 'PDF tools (poppler-utils) are not installed on the server' });
+  const w = clampInt(req.query.w, 64, 480, 240), h = clampInt(req.query.h, 64, 480, 320);
+  const base = path.join(DEV_CACHE, 'b_' + f.id.replace(/[^\w-]/g, '') + '_' + pg + '_' + w + 'x' + h), out = base + '.jpg';
+  try {
+    if (!fs.existsSync(out)) await queued(async () => {
+      await run('pdftoppm', ['-jpeg', '-jpegopt', 'quality=70', '-f', String(pg), '-l', String(pg), '-singlefile', '-scale-to', String(Math.max(w, h)), diskPath(f), base + '_raw'], 60000);
+      const raw = base + '_raw.jpg';
+      if (sharp) fs.writeFileSync(out, await jpeg(sharp(raw).resize(w, h, { fit: 'contain', background: '#fff' }).flatten({ background: '#fff' }))); else fs.copyFileSync(raw, out);
+      fs.unlink(raw, () => {});
+    });
+    sendCached(res, out, 'image/jpeg');
+  } catch (e) { res.status(404).json({ error: 'Page not available' }); }
+});
+
+// ---- 5. YouTube: search (compact) + tiny thumbnails + server-side prepare ----
+const ytIso = s => { const m = /^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/.exec(s || ''); return m ? (+m[1] || 0) * 3600 + (+m[2] || 0) * 60 + (+m[3] || 0) : 0; };
+const ytSearchCache = {};
+app.get('/api/yt/search', deviceAuth, async (req, res) => {
+  const q = String(req.query.q || '').trim().slice(0, 100), n = clampInt(req.query.n, 1, 10, 6);
+  if (!q) return res.json({ items: [] });
+  if (!process.env.YOUTUBE_API_KEY) return res.status(501).json({ error: 'YOUTUBE_API_KEY is not set on the server' });
+  const ck = q.toLowerCase() + '|' + n, hit = ytSearchCache[ck];
+  if (hit && Date.now() - hit.t < 600e3) return res.json({ items: hit.items }); // saves YouTube API quota
+  try {
+    const s = await (await fetch('https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&safeSearch=moderate&maxResults=' + n + '&q=' + encodeURIComponent(q) + '&key=' + process.env.YOUTUBE_API_KEY)).json();
+    if (s.error) return res.status(502).json({ error: s.error.message || 'YouTube error' });
+    const ids = (s.items || []).filter(i => i.id && i.id.videoId).map(i => i.id.videoId);
+    const dur = {};
+    if (ids.length) { const v = await (await fetch('https://www.googleapis.com/youtube/v3/videos?part=contentDetails&id=' + ids.join(',') + '&key=' + process.env.YOUTUBE_API_KEY)).json(); (v.items || []).forEach(i => { dur[i.id] = ytIso(i.contentDetails && i.contentDetails.duration); }); }
+    const items = (s.items || []).filter(i => i.id && i.id.videoId).map(i => ({ id: i.id.videoId, title: decodeHtml(i.snippet.title).slice(0, 60), by: decodeHtml(i.snippet.channelTitle).slice(0, 30), durationSec: dur[i.id.videoId] || 0, thumb: '/api/yt/thumb/' + i.id.videoId }));
+    ytSearchCache[ck] = { t: Date.now(), items }; res.json({ items });
+  } catch (e) { res.status(502).json({ error: 'Search failed' }); }
+});
+app.get('/api/yt/thumb/:id', deviceAuth, async (req, res) => {
+  const id = String(req.params.id); if (!/^[\w-]{11}$/.test(id)) return res.status(400).json({ error: 'Bad id' });
+  const w = clampInt(req.query.w, 32, 240, 96), h = clampInt(req.query.h, 24, 180, 72), out = path.join(DEV_CACHE, 't_' + id + '_' + w + 'x' + h + '.jpg');
+  try {
+    if (!fs.existsSync(out)) {
+      const r = await fetch('https://i.ytimg.com/vi/' + id + '/mqdefault.jpg'); if (!r.ok) return res.status(404).json({ error: 'No thumbnail' });
+      const buf = Buffer.from(await r.arrayBuffer());
+      if (!sharp) { res.set('Content-Type', 'image/jpeg'); return res.send(buf); } // original is 320x180 baseline already
+      await queued(async () => fs.writeFileSync(out, await jpeg(sharp(buf).resize(w, h, { fit: 'cover' }))));
+    }
+    sendCached(res, out, 'image/jpeg');
+  } catch (e) { res.status(502).json({ error: 'Thumbnail failed' }); }
+});
+// prepare: the server downloads + shrinks the video so the ESP32 never touches a heavy stream.
+// mode=audio -> small mp3 (or fmt=wav: 44.1 kHz stereo WAV) ; mode=video -> MJPEG .avi, 240x180 (size=240x320 for portrait), 10 fps, no sound
+// Call it again every ~3 s until status is "ready", then GET the returned url. Needs yt-dlp + ffmpeg on the server.
+// NOTE: downloading from YouTube may break YouTube's Terms of Service. Use it only for content you are allowed to download.
+const ytJobs = {};
+const YT_MAX_SEC = 900;
+app.get('/api/yt/prepare', deviceAuth, async (req, res) => {
+  const id = String(req.query.id || ''), mode = req.query.mode === 'video' ? 'video' : 'audio';
+  if (!/^[\w-]{11}$/.test(id)) return res.status(400).json({ error: 'Bad id' });
+  const fmt = mode === 'audio' ? (req.query.fmt === 'wav' ? 'wav' : 'mp3') : 'avi', size = req.query.size === '240x320' ? '240x320' : '240x180';
+  const name = id + '_' + mode + (mode === 'video' && size === '240x320' ? 'P' : '') + (fmt === 'wav' ? 'W' : '') + '.' + fmt, out = path.join(YT_DIR, name);
+  const info = () => ({ id, mode, status: 'ready', url: '/api/yt/file/' + name, sizeBytes: fs.statSync(out).size });
+  if (fs.existsSync(out)) return res.json(info());
+  const job = ytJobs[name];
+  if (job && job.status === 'working') return res.json({ id, mode, status: 'working' });
+  if (job && job.status === 'error' && Date.now() - job.t < 60000) return res.status(502).json({ id, mode, status: 'error', error: job.error });
+  if (!(await hasTool('yt-dlp', '--version')) || !(await hasTool('ffmpeg'))) return res.status(501).json({ error: 'yt-dlp and ffmpeg must be installed on the server for this' });
+  if (Object.values(ytJobs).filter(j => j.status === 'working').length >= 1) return res.status(429).json({ error: 'Server is busy preparing another video, try again soon' });
+  const j = ytJobs[name] = { status: 'working', t: Date.now() }, raw = path.join(YT_DIR, id + '_' + Date.now() + '_raw');
+  (async () => {
+    try {
+      await run('yt-dlp', ['--no-playlist', '--match-filter', 'duration<=' + YT_MAX_SEC, '--max-filesize', '80M', '-f', mode === 'audio' ? 'bestaudio/best' : 'worst[height>=240]/worst', '-o', raw + '.%(ext)s', 'https://www.youtube.com/watch?v=' + id], 240000);
+      const src = fs.readdirSync(YT_DIR).find(x => x.startsWith(path.basename(raw) + '.'));
+      if (!src) throw new Error('Video is too long or not available');
+      const tmp = out + '.tmp.' + fmt, a = mode === 'audio'
+        ? (fmt === 'wav' ? ['-vn', '-ar', '44100', '-ac', '2', '-c:a', 'pcm_s16le'] : ['-vn', '-ar', '44100', '-ac', '1', '-b:a', '64k'])
+        : ['-an', '-vf', 'scale=' + size.replace('x', ':') + ':force_original_aspect_ratio=decrease,pad=' + size.replace('x', ':') + ':(ow-iw)/2:(oh-ih)/2,fps=10', '-c:v', 'mjpeg', '-q:v', '8'];
+      await queued(() => run('ffmpeg', ['-y', '-i', path.join(YT_DIR, src), ...a, tmp], 600000));
+      fs.renameSync(tmp, out); fs.unlink(path.join(YT_DIR, src), () => {}); j.status = 'done';
+    } catch (e) { j.status = 'error'; j.error = String(e.message || 'Failed').slice(0, 200); j.t = Date.now(); fs.readdirSync(YT_DIR).filter(x => x.startsWith(path.basename(raw))).forEach(x => fs.unlink(path.join(YT_DIR, x), () => {})); }
+  })();
+  res.json({ id, mode, status: 'working' });
+});
+app.get('/api/yt/file/:name', deviceAuth, (req, res) => {
+  if (!/^[\w-]{11}_(audio|video)P?W?\.(mp3|wav|avi)$/.test(req.params.name)) return res.status(400).json({ error: 'Bad name' });
+  res.set({ 'Accept-Ranges': 'bytes', 'Content-Type': { mp3: 'audio/mpeg', wav: 'audio/wav', avi: 'video/x-msvideo' }[req.params.name.split('.').pop()] });
+  res.sendFile(path.join(YT_DIR, req.params.name), { acceptRanges: true }, err => { if (err && !res.headersSent) res.status(404).json({ error: 'Not ready' }); });
+});
+setInterval(() => { // keep the disk tidy: delete converted/cached files not touched for 24 h
+  const cut = Date.now() - 86400e3;
+  [DEV_CACHE, YT_DIR].forEach(d => fs.readdir(d, (e, l) => (l || []).forEach(x => { const p = path.join(d, x); fs.stat(p, (e2, s) => { if (!e2 && s.mtimeMs < cut) fs.unlink(p, () => {}); }); })));
+}, 3600e3);
+
+// ---- 6. Home Hub: commands in, light status out. The device polls hub-state (cheap) ----
+const hub = { seq: 0, state: {}, cmds: [] };
+const hubWho = req => devKeyOk(req) ? 'device' : nameOfToken(String(req.get('authorization') || '').replace(/^Bearer /, '')); // device key OR a logged-in app user
+const shortStr = (v, n) => String(v === undefined || v === null ? '' : v).slice(0, n);
+app.post('/api/device/hub-command', express.json({ limit: '4kb' }), (req, res, next) => (devKeyOk(req) || !process.env.DEVICE_KEY ? next() : (hubWho(req) ? next() : res.status(401).json({ error: 'Not allowed' }))), (req, res) => {
+  const who = hubWho(req); if (!who) return res.status(401).json({ error: 'Not allowed' });
+  const b = req.body || {}, device = shortStr(b.device, 40).replace(/[^\w .-]/g, ''), action = shortStr(b.action, 30).replace(/[^\w.-]/g, '');
+  if (!device || !action) return res.status(400).json({ error: 'device and action are required' });
+  const cmd = { seq: ++hub.seq, device, action, value: shortStr(b.value, 100), by: who === 'device' ? 'device' : 'app', t: Date.now() };
+  hub.cmds.push(cmd); if (hub.cmds.length > 50) hub.cmds.shift();
+  hub.state[device] = { action, value: cmd.value, t: cmd.t };
+  if (process.env.HUB_WEBHOOK_URL) fetch(process.env.HUB_WEBHOOK_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ device, action, value: cmd.value }), signal: AbortSignal.timeout(5000) }).catch(e => console.error('Hub webhook:', e.message));
+  res.json({ ok: true, seq: cmd.seq });
+});
+app.get('/api/device/hub-state', deviceAuth, (req, res) => { const since = clampInt(req.query.since, 0, 1e12, 0); res.json({ seq: hub.seq, state: hub.state, commands: hub.cmds.filter(c => c.seq > since) }); });
+app.post('/api/device/hub-state', deviceAuth, express.json({ limit: '4kb' }), (req, res) => { // device reports what it sees (e.g. battery, lamp state)
+  const s = (req.body && req.body.state) || {}; Object.keys(s).slice(0, 20).forEach(k => { hub.state[shortStr(k, 40).replace(/[^\w .-]/g, '')] = { value: shortStr(s[k], 100), t: Date.now() }; });
+  res.json({ ok: true, seq: hub.seq });
+});
+// ==== HP OS DEVICE API END ====
+
 app.get('/avatar/:name', (req, res) => {
   const n = findUser(req.params.name), a = n && hasOwn(db.profiles, n) && db.profiles[n].avatar;
   const m = a && /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(a);
