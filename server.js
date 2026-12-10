@@ -800,7 +800,7 @@ app.get('/proxy', async (req, res) => {
 // Endpoints for the HP OS handheld (ESP32): /api/device/* and /api/yt/*
 // Security: every call needs the header  x-device-key: <DEVICE_KEY>  (set DEVICE_KEY on Render).
 // Optional env: DEVICE_USER (also expose that user's PRIVATE drive files), HUB_WEBHOOK_URL (forward hub commands to IFTTT/Sinric/etc),
-// YOUTUBE_API_KEY (already used by the in-app search). Optional tools on the server: sharp (npm), pdftoppm/pdfinfo (poppler), ffmpeg, yt-dlp.
+// YOUTUBE_API_KEY (already used by the in-app search). Optional tools on the server: sharp, pdfjs-dist, @napi-rs/canvas (npm), ffmpeg, yt-dlp.
 const { execFile } = require('child_process');
 let sharp = null; try { sharp = require('sharp'); } catch (e) { console.log('Device API: "sharp" not installed, images are sent un-resized.'); }
 const DEV_CACHE = path.join(DRIVE_DIR, 'devcache'), YT_DIR = path.join(DRIVE_DIR, 'yt');
@@ -902,30 +902,66 @@ app.get('/api/device/image', deviceAuth, async (req, res) => {
   } catch (e) { res.status(500).json({ error: 'Could not convert this image' }); }
 });
 
-// ---- 4. books: PDF -> numbered screen-sized JPEG pages (needs poppler: pdftoppm + pdfinfo on the server) ----
-app.get('/api/device/book/:bookId/info', deviceAuth, async (req, res) => {
-  const f = findDevFile(req.params.bookId, 'book');
-  if (!f) return res.status(404).json({ error: 'Not found' });
-  if (!(await hasTool('pdfinfo', '-v'))) return res.status(501).json({ error: 'PDF tools (poppler-utils) are not installed on the server' });
-  try { const m = /Pages:\s+(\d+)/.exec(await run('pdfinfo', [diskPath(f)], 20000)); res.json({ id: f.id, title: cleanTitle(f.name), pages: m ? +m[1] : 0 }); }
-  catch (e) { res.status(500).json({ error: 'Could not read this PDF' }); }
-});
-app.get('/api/device/book/:bookId/page/:pageNum', deviceAuth, async (req, res) => {
-  const f = findDevFile(req.params.bookId, 'book'), pg = clampInt(String(req.params.pageNum).replace(/\.jpe?g$/i, ''), 1, 5000, 0);
+// ---- 4. PDF -> page images, for EVERYONE (pure JavaScript, no extra programs needed on Render) ----
+// Same route for both kinds of callers:
+//   - the website (logged-in user token)  -> big readable JPEG, fitted to the width (default 900 px)
+//   - the ESP32 (x-device-key header)     -> small baseline JPEG padded to exactly 240x320 (or ?w=&h=)
+// GET /api/book/:id/info            -> { id, title, pages }
+// GET /api/book/:id/page/:n[.jpg]   -> JPEG of page n   (add ?dl=1 to download it)   (/api/device/book/... is the same thing)
+let pdfjsLib = null, napiCanvas = null;
+const pdfDocs = {}; // tiny cache so flipping pages does not re-read the whole PDF each time
+async function loadPdf(f) {
+  if (!pdfjsLib) { try { pdfjsLib = await import('pdfjs-dist/legacy/build/pdf.mjs'); napiCanvas = require('@napi-rs/canvas'); } catch (e) { pdfjsLib = null; throw new Error('PDF converter is not installed (npm install pdfjs-dist @napi-rs/canvas)'); } }
+  let c = pdfDocs[f.id];
+  if (!c) c = pdfDocs[f.id] = { p: pdfjsLib.getDocument({ data: new Uint8Array(fs.readFileSync(diskPath(f))), isEvalSupported: false, useSystemFonts: true, verbosity: 0 }).promise };
+  c.t = Date.now();
+  try { return await c.p; } catch (e) { delete pdfDocs[f.id]; throw e; }
+}
+setInterval(() => { const cut = Date.now() - 60000; Object.keys(pdfDocs).forEach(k => { if (pdfDocs[k].t < cut) { const c = pdfDocs[k]; delete pdfDocs[k]; c.p.then(d => d.destroy()).catch(() => {}); } }); }, 30000);
+async function renderPdfPage(f, pg, w, h, esp) {
+  const out = path.join(DEV_CACHE, 'b_' + f.id.replace(/[^\w-]/g, '') + '_' + pg + '_' + (esp ? 'e' : 'w') + w + 'x' + h + '.jpg');
+  if (fs.existsSync(out)) return out;
+  await queued(async () => {
+    if (fs.existsSync(out)) return;
+    const doc = await loadPdf(f), page = await doc.getPage(pg), v1 = page.getViewport({ scale: 1 });
+    const scale = esp ? Math.min(w / v1.width, h / v1.height) : w / v1.width, vp = page.getViewport({ scale });
+    const cv = napiCanvas.createCanvas(Math.max(1, Math.ceil(vp.width)), Math.max(1, Math.ceil(vp.height))), ctx = cv.getContext('2d');
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
+    await page.render({ canvasContext: ctx, viewport: vp }).promise; page.cleanup();
+    let img = sharp ? sharp(cv.toBuffer('image/png')) : null;
+    if (img && esp) img = img.resize(w, h, { fit: 'contain', background: '#fff' });
+    fs.writeFileSync(out, img ? await jpeg(img.flatten({ background: '#fff' })) : cv.toBuffer('image/jpeg', esp ? 70 : 85));
+  });
+  return out;
+}
+function bookAuth(req, res, next) { // device key -> ESP rules ; otherwise a logged-in user
+  if (req.get('x-device-key') || req.query.key) return deviceAuth(req, res, () => { req.asEsp = true; next(); });
+  res.set('Cache-Control', 'no-store');
+  const n = nameOfToken(String(req.get('x-token') || req.query.t || (req.get('authorization') || '').replace(/^Bearer /, '')));
+  if (!n) return res.status(401).json({ error: 'Please log in' });
+  const now = Date.now(), hh = (bookHits[n] = (bookHits[n] || []).filter(t => now - t < 60000));
+  if (hh.length >= 60) return res.status(429).json({ error: 'Slow down a little' });
+  hh.push(now); req.userName = n; next();
+}
+const bookHits = {};
+const bookFor = req => req.asEsp ? findDevFile(req.params.bookId, 'book') : db.files.find(f => f.id === String(req.params.bookId) && f.disk && kindOf(f) === 'book' && (f.scope === 'shared' || f.uploader === req.userName));
+const bookInfo = async (req, res) => {
+  const f = bookFor(req); if (!f) return res.status(404).json({ error: 'Not found' });
+  try { const d = await loadPdf(f); res.json({ id: f.id, title: cleanTitle(f.name), pages: d.numPages }); } catch (e) { res.status(500).json({ error: String(e.message).slice(0, 120) || 'Could not read this PDF' }); }
+};
+const bookPage = async (req, res) => {
+  const f = bookFor(req), pg = clampInt(String(req.params.pageNum).replace(/\.jpe?g$/i, ''), 1, 5000, 0);
   if (!f || !pg) return res.status(404).json({ error: 'Not found' });
-  if (!(await hasTool('pdftoppm', '-v'))) return res.status(501).json({ error: 'PDF tools (poppler-utils) are not installed on the server' });
-  const w = clampInt(req.query.w, 64, 480, 240), h = clampInt(req.query.h, 64, 480, 320);
-  const base = path.join(DEV_CACHE, 'b_' + f.id.replace(/[^\w-]/g, '') + '_' + pg + '_' + w + 'x' + h), out = base + '.jpg';
+  const esp = !!req.asEsp, w = clampInt(req.query.w, 64, esp ? 480 : 1600, esp ? 240 : 900), h = esp ? clampInt(req.query.h, 64, 480, 320) : 0;
   try {
-    if (!fs.existsSync(out)) await queued(async () => {
-      await run('pdftoppm', ['-jpeg', '-jpegopt', 'quality=70', '-f', String(pg), '-l', String(pg), '-singlefile', '-scale-to', String(Math.max(w, h)), diskPath(f), base + '_raw'], 60000);
-      const raw = base + '_raw.jpg';
-      if (sharp) fs.writeFileSync(out, await jpeg(sharp(raw).resize(w, h, { fit: 'contain', background: '#fff' }).flatten({ background: '#fff' }))); else fs.copyFileSync(raw, out);
-      fs.unlink(raw, () => {});
-    });
-    sendCached(res, out, 'image/jpeg');
-  } catch (e) { res.status(404).json({ error: 'Page not available' }); }
-});
+    const d = await loadPdf(f); if (pg > d.numPages) return res.status(404).json({ error: 'No such page', pages: d.numPages });
+    const file = await renderPdfPage(f, pg, w, h, esp);
+    res.set({ 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=86400' });
+    if (req.query.dl) res.attachment(cleanTitle(f.name).replace(/[^\w .-]/g, '_') + '_page' + pg + '.jpg');
+    res.sendFile(file, err => { if (err && !res.headersSent) res.status(404).json({ error: 'Missing' }); });
+  } catch (e) { res.status(500).json({ error: String(e.message).slice(0, 120) || 'Could not convert this page' }); }
+};
+['/api/book', '/api/device/book'].forEach(p => { app.get(p + '/:bookId/info', bookAuth, bookInfo); app.get(p + '/:bookId/page/:pageNum', bookAuth, bookPage); });
 
 // ---- 5. YouTube: search (compact) + tiny thumbnails + server-side prepare ----
 const ytIso = s => { const m = /^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/.exec(s || ''); return m ? (+m[1] || 0) * 3600 + (+m[2] || 0) * 60 + (+m[3] || 0) : 0; };

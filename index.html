@@ -367,6 +367,7 @@ html,body{overflow:hidden;overscroll-behavior:none}
     <button class="nav more" onclick="openModal('storageApp')">☁️<span>Drive</span></button>
     <button class="nav more" onclick="openModal('recModal')">🎬<span>Recorder</span></button>
     <button class="nav more" onclick="openBrowser()">🌐<span>Browser</span></button>
+    <button class="nav more" onclick="openBooks()">📚<span>Books</span></button>
     <button class="nav more" onclick="openModal('localMusicApp')">🎵<span>Music</span></button>
     <button class="nav more" onclick="openCamera()">📷<span>Camera</span></button>
   </nav>
@@ -397,6 +398,7 @@ html,body{overflow:hidden;overscroll-behavior:none}
       <div class="tile-app" onclick="openModal('storageApp')"><i>☁️</i>Drive</div>
       <div class="tile-app" onclick="openModal('recModal')"><i>🎬</i>Recorder</div>
       <div class="tile-app" onclick="openBrowser()"><i>🌐</i>Browser</div>
+      <div class="tile-app" onclick="openBooks()"><i>📚</i>Books</div>
       <div class="tile-app" onclick="openModal('localMusicApp')"><i>🎵</i>Local MP3</div>
       <div class="tile-app" onclick="openCamera()"><i>📷</i>Camera</div>
       <div class="tile-app" id="adminTile" style="display:none" onclick="openAdmin()"><i>🛡️</i>Admin</div>
@@ -634,6 +636,26 @@ html,body{overflow:hidden;overscroll-behavior:none}
     <div id="liveInfo" style="color:#aaa;font-size:13px;margin:8px"></div>
     <button class="btn" onclick="LV.ended=false;liveReconnect()">🔄 Reconnect</button>
     <button class="btn gray" onclick="closeModal('liveModal')">Stop watching</button>
+  </div>
+</div>
+
+<!-- Books: PDF -> page images -->
+<div id="booksApp" class="modal">
+  <div class="modal-header"><h3>📚 Books (PDF reader)</h3><button class="close-btn" onclick="closeModal('booksApp')">X</button></div>
+  <div class="modal-body" style="display:flex;flex-direction:column;padding:8px">
+    <div id="bkList" style="overflow-y:auto"></div>
+    <div id="bkReader" style="display:none;flex-direction:column;min-height:0;flex:1">
+      <div style="display:flex;gap:6px;align-items:center;margin-bottom:6px;flex-wrap:wrap">
+        <button class="btn sm gray" onclick="booksList()">⬅ Books</button>
+        <button class="btn sm gray" onclick="bookGo(BK.n-1)">◀</button>
+        <input type="number" id="bkPage" min="1" value="1" style="width:64px" onchange="bookGo(+this.value)"/>
+        <span id="bkTotal" style="font-size:12px;color:#aaa"></span>
+        <button class="btn sm gray" onclick="bookGo(BK.n+1)">▶</button>
+        <button class="btn sm" onclick="bookSave()">💾 Save page as image</button>
+      </div>
+      <div id="bkMsg" style="font-size:12px;color:#aaa;margin-bottom:4px"></div>
+      <div style="flex:1;min-height:0;overflow:auto;text-align:center"><img id="bkImg" alt="" style="max-width:100%;background:#fff;border-radius:6px"/></div>
+    </div>
   </div>
 </div>
 
@@ -2510,6 +2532,28 @@ function ytEmbed(u){
 }
 function isExt(u){ try{ return !isSearch(u) && !ytEmbed(u) && PRIVATE.test(new URL(u).hostname); }catch(e){ return false; } }
 function openBrowser(){ openModal('browserModal'); if(!BR.tabs.length) newTab(false); else brRender(); }
+// ---- Books: any PDF in your Drive (or shared) shown page by page; the server turns each page into an image ----
+const BK={f:null,n:1,total:0};
+const bkTok=()=>encodeURIComponent(localStorage.getItem('token')||'');
+function openBooks(){ openModal('booksApp'); booksList(); }
+function booksList(){
+  BK.f=null; $('bkReader').style.display='none'; const L=$('bkList'); L.style.display='block';
+  const arr=Object.values(FILES).filter(f=>f.disk&&(/pdf/i.test(f.type||'')||/\.pdf$/i.test(f.name||'')));
+  L.innerHTML=arr.length?arr.map(f=>'<div class="tile-app" style="display:flex;gap:8px;align-items:center;padding:10px;margin-bottom:6px;cursor:pointer" onclick="bookOpen(\''+esc(f.id)+'\')"><i>📕</i><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis">'+esc(f.name)+'</span><small>'+fmtSize(f.size||0)+'</small></div>').join(''):'<p style="color:#aaa">No PDF files yet. Upload one in Drive (☁️), then open it here.</p>';
+}
+async function bookOpen(id){
+  const f=FILES[id]; if(!f) return; BK.f=f; BK.n=1; BK.total=0;
+  $('bkList').style.display='none'; $('bkReader').style.display='flex'; $('bkMsg').textContent='Opening…'; $('bkImg').removeAttribute('src');
+  try{ const r=await fetch('/api/book/'+enc(id)+'/info?t='+bkTok()); const j=await r.json(); if(!r.ok) throw new Error(j.error||'Could not open'); BK.total=j.pages; $('bkTotal').textContent='of '+j.pages; bookGo(1); }
+  catch(e){ $('bkMsg').textContent='⚠️ '+e.message; }
+}
+const bkUrl=(n,dl)=>'/api/book/'+enc(BK.f.id)+'/page/'+n+'?t='+bkTok()+'&w='+Math.min(1200,Math.round(innerWidth*(devicePixelRatio||1)))+(dl?'&dl=1':'');
+function bookGo(n){
+  if(!BK.f||!BK.total) return; n=Math.max(1,Math.min(BK.total,Math.round(n)||1)); BK.n=n; $('bkPage').value=n; $('bkMsg').textContent='Loading page '+n+'…';
+  const im=$('bkImg'); im.onload=()=>{ $('bkMsg').textContent=''; }; im.onerror=()=>{ $('bkMsg').textContent='⚠️ This page could not be converted.'; }; im.src=bkUrl(n);
+  if(n<BK.total) new Image().src=bkUrl(n+1); // warm the next page
+}
+function bookSave(){ if(!BK.f) return; const a=document.createElement('a'); a.href=bkUrl(BK.n,true); a.click(); }
 function newTab(incog){ const t={id:++BR.n,incog:!!incog,url:'',stack:[],i:-1}; BR.tabs.push(t); BR.cur=t.id; brRender(); }
 function resolveUrl(q){
   q=q.trim(); if(!q) return null;

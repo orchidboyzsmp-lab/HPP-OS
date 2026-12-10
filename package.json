@@ -17,6 +17,8 @@
     "web-push": "^3.6.7"
   },
   "optionalDependencies": {
-    "sharp": "^0.33.5"
+    "sharp": "^0.33.5",
+    "pdfjs-dist": "4.4.168",
+    "@napi-rs/canvas": "^0.1.58"
   }
 }
