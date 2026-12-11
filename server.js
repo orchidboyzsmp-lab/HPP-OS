@@ -1228,6 +1228,85 @@ app.post('/api/card/repay', walletAuth, WJ, (req, res) => {
 });
 // ==== WALLET END ====
 
+// ==== YTX BEGIN: data for the in-app YouTube screen (home, search, channels, comments, Shorts) ====
+// Needs YOUTUBE_API_KEY on Render. Answers are cached so one busy day does not use up YouTube's daily quota. Optional: YT_REGION (default IN).
+const YT_BASE = process.env.YT_API_BASE || 'https://www.googleapis.com/youtube/v3/', YT_REGION = process.env.YT_REGION || 'IN';
+const ytxCache = new Map();
+class YtErr extends Error {}
+async function ytxGet(p, params, ttl = 600e3) {
+  if (!process.env.YOUTUBE_API_KEY) throw new YtErr('YouTube is not set up yet (owner: add YOUTUBE_API_KEY on Render).');
+  const qs = new URLSearchParams(params).toString(), ck = p + '?' + qs, hit = ytxCache.get(ck);
+  if (hit && Date.now() - hit.t < ttl) return hit.d;
+  let j; try { j = await (await fetch(YT_BASE + p + '?' + qs + '&key=' + process.env.YOUTUBE_API_KEY, { signal: AbortSignal.timeout(15000) })).json(); } catch (e) { throw new YtErr('Could not reach YouTube. Try again.'); }
+  if (j.error) { const rs = (j.error.errors && j.error.errors[0] && j.error.errors[0].reason) || ''; const e = new YtErr(rs === 'quotaExceeded' ? "YouTube's daily limit for this site was reached. It resets at midnight Pacific time." : (j.error.message || 'YouTube error')); e.reason = rs; throw e; }
+  if (ytxCache.size > 400) ytxCache.delete(ytxCache.keys().next().value);
+  ytxCache.set(ck, { t: Date.now(), d: j }); return j;
+}
+const ytx = fn => async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const n = nameOfToken(String(req.get('authorization') || '').replace(/^Bearer /, '') || String(req.get('x-token') || ''));
+  if (!n) return res.status(401).json({ error: 'Please log in first' });
+  if (wLimited('ytx:' + n, 90, 60000)) return res.status(429).json({ error: 'Too many requests. Wait a minute.' });
+  try { res.json(await fn(req)); } catch (e) { if (e instanceof YtErr) return res.json({ error: e.message, reason: e.reason || '' }); console.error('ytx:', e.message); res.status(500).json({ error: 'Something went wrong' }); }
+};
+const idOf = v => String(v || '').replace(/[^\w-]/g, '').slice(0, 30), pageOf = req => String(req.query.page || '').replace(/[^\w-]/g, '').slice(0, 200);
+const thumbOf = t => ((t && (t.medium || t.high || t.default)) || {}).url || '';
+const vOut = (v, av) => ({ id: v.id, title: decodeHtml(v.snippet.title), by: decodeHtml(v.snippet.channelTitle), cid: v.snippet.channelId, img: thumbOf(v.snippet.thumbnails), dur: ytIso(v.contentDetails && v.contentDetails.duration), views: Number(v.statistics && v.statistics.viewCount) || 0, likes: Number(v.statistics && v.statistics.likeCount) || 0, comments: Number(v.statistics && v.statistics.commentCount) || 0, t: v.snippet.publishedAt, live: v.snippet.liveBroadcastContent === 'live', av: (av && av[v.snippet.channelId]) || '' });
+const chOut = c => ({ id: c.id, title: decodeHtml(c.snippet.title), handle: c.snippet.customUrl || '', img: thumbOf(c.snippet.thumbnails), subs: c.statistics && !c.statistics.hiddenSubscriberCount ? Number(c.statistics.subscriberCount) || 0 : -1, videos: Number(c.statistics && c.statistics.videoCount) || 0, desc: decodeHtml(c.snippet.description || '').slice(0, 1000), joined: c.snippet.publishedAt, banner: c.brandingSettings && c.brandingSettings.image && c.brandingSettings.image.bannerExternalUrl ? c.brandingSettings.image.bannerExternalUrl + '=w1280' : '', uploads: c.contentDetails && c.contentDetails.relatedPlaylists ? c.contentDetails.relatedPlaylists.uploads : '' });
+async function ytAvatars(cids) { cids = [...new Set(cids)].filter(Boolean).slice(0, 50); if (!cids.length) return {}; const j = await ytxGet('channels', { part: 'snippet', id: cids.join(','), maxResults: 50 }, 3600e3), m = {}; (j.items || []).forEach(c => { m[c.id] = thumbOf(c.snippet.thumbnails); }); return m; }
+async function ytVideos(ids) {
+  ids = ids.filter(Boolean).slice(0, 50); if (!ids.length) return [];
+  const j = await ytxGet('videos', { part: 'snippet,contentDetails,statistics', id: ids.join(','), maxResults: 50 }, 1800e3), av = await ytAvatars((j.items || []).map(v => v.snippet.channelId)), by = {};
+  (j.items || []).forEach(v => { by[v.id] = vOut(v, av); }); return ids.map(i => by[i]).filter(Boolean);
+}
+app.get('/api/ytx/home', ytx(async req => { // trending (cheap for the quota). ?cat=10 music, 20 gaming ...
+  const p = { part: 'snippet,contentDetails,statistics', chart: 'mostPopular', regionCode: YT_REGION, maxResults: 24 }, cat = String(req.query.cat || '').replace(/\D/g, '').slice(0, 3), pg = pageOf(req);
+  if (cat) p.videoCategoryId = cat; if (pg) p.pageToken = pg;
+  const j = await ytxGet('videos', p, 900e3), av = await ytAvatars((j.items || []).map(v => v.snippet.channelId));
+  return { items: (j.items || []).map(v => vOut(v, av)), next: j.nextPageToken || '' };
+}));
+app.get('/api/ytx/search', ytx(async req => { // videos + channels. "@name" jumps straight to a channel
+  const q = String(req.query.q || '').trim().slice(0, 150), pg = pageOf(req); if (!q) return { channels: [], items: [], next: '' };
+  if (q[0] === '@' && !pg) { try { const j = await ytxGet('channels', { part: 'snippet,statistics', forHandle: q }, 3600e3); if (j.items && j.items.length) return { channels: j.items.map(chOut), items: [], next: '' }; } catch (e) { if (!(e instanceof YtErr)) throw e; } }
+  const p = { part: 'snippet', type: 'video,channel', q, maxResults: 20, safeSearch: 'moderate' }; if (pg) p.pageToken = pg;
+  const j = await ytxGet('search', p, 600e3), its = j.items || [];
+  const vids = its.filter(i => i.id && i.id.kind === 'youtube#video').map(i => i.id.videoId), chs = its.filter(i => i.id && i.id.kind === 'youtube#channel').map(i => i.id.channelId);
+  const [items, cj] = await Promise.all([ytVideos(vids), chs.length ? ytxGet('channels', { part: 'snippet,statistics', id: chs.join(',') }, 1800e3) : { items: [] }]);
+  return { channels: (cj.items || []).map(chOut), items, next: j.nextPageToken || '' };
+}));
+app.get('/api/ytx/video', ytx(async req => {
+  const id = idOf(req.query.id); if (!id) return { error: 'Video not found' };
+  const j = await ytxGet('videos', { part: 'snippet,contentDetails,statistics', id }, 900e3), v = j.items && j.items[0]; if (!v) return { error: 'Video not found' };
+  const cj = await ytxGet('channels', { part: 'snippet,statistics', id: v.snippet.channelId }, 1800e3), c = cj.items && cj.items[0], ch = c ? chOut(c) : null;
+  return { video: { ...vOut(v, ch ? { [ch.id]: ch.img } : {}), desc: decodeHtml(v.snippet.description || '').slice(0, 3000) }, channel: ch };
+}));
+app.get('/api/ytx/channel', ytx(async req => { // ?id=UC... or ?handle=@name ; videos come from the uploads list (very cheap)
+  const id = idOf(req.query.id), handle = String(req.query.handle || '').replace(/[^\w@.-]/g, '').slice(0, 60), pg = pageOf(req), p = { part: 'snippet,statistics,brandingSettings,contentDetails' };
+  if (id) p.id = id; else if (handle) p.forHandle = handle; else return { error: 'Channel not found' };
+  const j = await ytxGet('channels', p, 1800e3), c = j.items && j.items[0]; if (!c) return { error: 'Channel not found' };
+  const ch = chOut(c); let items = [], next = '';
+  if (ch.uploads) { const pl = await ytxGet('playlistItems', { part: 'contentDetails', playlistId: ch.uploads, maxResults: 24, ...(pg ? { pageToken: pg } : {}) }, 600e3); items = await ytVideos((pl.items || []).map(i => i.contentDetails.videoId)); next = pl.nextPageToken || ''; }
+  return { channel: ch, items, next };
+}));
+app.get('/api/ytx/comments', ytx(async req => {
+  const v = idOf(req.query.v), pg = pageOf(req); if (!v) return { items: [] };
+  try {
+    const j = await ytxGet('commentThreads', { part: 'snippet', videoId: v, maxResults: 20, order: req.query.order === 'time' ? 'time' : 'relevance', textFormat: 'plainText', ...(pg ? { pageToken: pg } : {}) }, 120e3);
+    return { items: (j.items || []).map(t => { const s = t.snippet.topLevelComment.snippet; return { id: t.id, by: s.authorDisplayName, img: s.authorProfileImageUrl, cid: (s.authorChannelId || {}).value || '', text: decodeHtml(s.textDisplay), likes: s.likeCount || 0, t: s.publishedAt, replies: t.snippet.totalReplyCount || 0 }; }), next: j.nextPageToken || '' };
+  } catch (e) { if (e.reason === 'commentsDisabled') return { items: [], off: true }; throw e; }
+}));
+app.get('/api/ytx/replies', ytx(async req => {
+  const j = await ytxGet('comments', { part: 'snippet', parentId: idOf(req.query.parent), maxResults: 30, textFormat: 'plainText' }, 120e3);
+  return { items: (j.items || []).map(c => ({ id: c.id, by: c.snippet.authorDisplayName, img: c.snippet.authorProfileImageUrl, text: decodeHtml(c.snippet.textDisplay), likes: c.snippet.likeCount || 0, t: c.snippet.publishedAt })) };
+}));
+app.get('/api/ytx/shorts', ytx(async req => { // embeddable short videos for the swipe feed
+  const q = String(req.query.q || '').replace(/#shorts/gi, '').trim().slice(0, 80) || 'funny', pg = pageOf(req);
+  const p = { part: 'snippet', type: 'video', videoDuration: 'short', videoEmbeddable: 'true', maxResults: 30, q: q + ' #shorts', safeSearch: 'moderate' }; if (pg) p.pageToken = pg;
+  const j = await ytxGet('search', p, 600e3), items = (await ytVideos((j.items || []).map(i => i.id && i.id.videoId))).filter(v => v.dur > 0 && v.dur <= 180);
+  return { items, next: j.nextPageToken || '' };
+}));
+// ==== YTX END ====
+
 app.get('/avatar/:name', (req, res) => {
   const n = findUser(req.params.name), a = n && hasOwn(db.profiles, n) && db.profiles[n].avatar;
   const m = a && /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(a);

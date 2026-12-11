@@ -3519,59 +3519,285 @@ socket.on('ai_reply',async r=>{ gm.busy=0; if(gm.typ){ gm.typ.remove(); gm.typ=n
 const _om=openModal; openModal=function(id){ _om(id); if(id==='aiApp'){ socket.emit('ai_list'); if(!G('gmLog').children.length) welcome(); } };
 welcome();
 })();
-/* ===== YouTube app: search + mic + shorts + recent + Google account (liked videos) ===== */
+/* ===== YouTube app (YouTube-style): home, search + channels, watch page, Shorts swipe feed, Google sign-in, like / subscribe / comment ===== */
 (function(){
-const Y=id=>document.getElementById(id), esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const Y=id=>document.getElementById(id);
+const E=t=>String(t==null?'':t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const SCOPE='https://www.googleapis.com/auth/youtube.force-ssl';
+const CATS=[['All',''],['Music','10'],['Gaming','20'],['Entertainment','24'],['Comedy','23'],['News','25'],['Sports','17'],['Film','1']];
+const TOPICS=['funny','music','cricket','gaming','cooking','travel','tech','dance','sports','animals','science','cars'];
 const css=document.createElement('style'); css.textContent=`
 #ytApp .modal-body{padding:0;display:flex;flex-direction:column;overflow:hidden}
-#ytTop{display:flex;gap:6px;align-items:center;padding:8px 10px;border-bottom:1px solid var(--bd)}
-#ytQ{flex:1;min-width:0;border-radius:20px}
-.ytB{border:0;background:var(--pn);color:var(--tx);width:38px;height:38px;border-radius:50%;font-size:17px;cursor:pointer;flex:none}.ytB.on{background:#e53935;color:#fff}
-#ytTabs,#ytRec{display:flex;gap:6px;padding:6px 10px;overflow-x:auto;flex:none}
-#ytTabs button,#ytRec span{border:1px solid var(--bd);background:none;color:var(--tx);border-radius:14px;padding:5px 12px;cursor:pointer;white-space:nowrap;font-size:13px}
-#ytTabs button.on{background:#fff;color:#000}#ytRec span{background:#2a2a2a}
-#ytBody{flex:1;overflow-y:auto;padding:10px}
-.ytGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px}
-.ytCard{cursor:pointer}.ytCard img{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:12px;background:#222}
-.ytCard b{display:block;font-size:13px;margin-top:6px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}.ytCard small{color:#999}
-.ytVid iframe{width:100%;aspect-ratio:16/9;border:0;border-radius:12px;margin-top:8px}
-.ytShort{display:flex;flex-direction:column;align-items:center;gap:8px}.ytShort iframe{width:min(100%,300px);aspect-ratio:9/16;border:0;border-radius:16px}`;
+#yt{display:flex;flex-direction:column;flex:1;min-height:0;height:100%;background:#0f0f0f;color:#fff;position:relative}
+#ytTop{display:flex;gap:8px;align-items:center;padding:8px 10px;flex:none}
+#ytTop .ytIc{border:0;background:none;color:#fff;cursor:pointer;display:flex;align-items:center;gap:4px;font-size:16px;padding:4px;flex:none}
+.ytLogo{background:#f00;color:#fff;border-radius:7px;padding:1px 7px;font-size:13px}
+#ytSearch{flex:1;min-width:0;display:flex;max-width:640px;margin:0 auto}
+#ytQ{flex:1;min-width:0;background:#121212;border:1px solid #303030;color:#fff;border-radius:20px 0 0 20px;padding:8px 14px;font-size:14px;outline:none}
+#ytQ:focus{border-color:#3ea6ff}
+#ytGo{border:1px solid #303030;border-left:0;background:#222;color:#fff;border-radius:0 20px 20px 0;padding:0 16px;cursor:pointer}
+.ytSignIn{border:1px solid #3ea6ff;background:none;color:#3ea6ff;border-radius:18px;padding:7px 12px;font-size:13px;cursor:pointer;white-space:nowrap;flex:none}
+.ytAccImg{width:32px;height:32px;border-radius:50%;object-fit:cover;cursor:pointer;flex:none;background:#444;display:flex;align-items:center;justify-content:center;font-weight:700}
+#ytChips{display:flex;gap:8px;padding:4px 10px 8px;overflow-x:auto;flex:none}
+.ytChip{background:#272727;border-radius:8px;padding:6px 12px;font-size:13px;white-space:nowrap;cursor:pointer;flex:none}.ytChip.on{background:#fff;color:#000}
+#ytBody{flex:1;min-height:0;overflow-y:auto;position:relative}
+#ytBody.shorts{overflow:hidden}
+.ytPad{padding:6px 12px 20px}
+.ytGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:18px 14px}
+.ytCard{cursor:pointer}.ytTh{position:relative}.ytTh img{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:12px;background:#222;display:block}
+.ytDur{position:absolute;right:6px;bottom:6px;background:#000c;border-radius:4px;padding:1px 5px;font-size:12px;font-weight:600}.ytDur.live{background:#e00}
+.ytMeta{display:flex;gap:10px;margin-top:8px}.ytMeta b{font-size:14px;font-weight:600;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.3}
+.ytMeta small,.ytSt,.ytChN small{color:#aaa;font-size:12px;line-height:1.5}
+.ytAv{width:36px;height:36px;border-radius:50%;object-fit:cover;flex:none;background:#333;cursor:pointer}.ytAv.big{width:44px;height:44px}
+.ytLink{cursor:pointer}.ytLink:hover{color:#fff}
+.ytBtn{background:#272727;color:#fff;border:0;border-radius:18px;padding:8px 16px;font-size:14px;cursor:pointer}.ytBtn.blue{background:#3ea6ff;color:#000;font-weight:600}
+.ytMore{text-align:center;padding:14px}.ytSpin,.ytErr{color:#aaa;padding:16px;text-align:center}.ytErr{color:#ffb300}
+.ytSub{background:#fff;color:#000;border:0;border-radius:18px;padding:8px 14px;font-weight:600;font-size:13px;cursor:pointer;flex:none}.ytSub.on{background:#272727;color:#fff}
+.ytBack{background:none;border:0;color:#3ea6ff;font-size:14px;cursor:pointer;padding:8px 12px}
+.ytWatch{max-width:1100px;margin:0 auto;padding-bottom:30px}.ytPlayer iframe{width:100%;aspect-ratio:16/9;border:0;background:#000;display:block}
+.ytTitle{font-size:17px;margin:10px 12px 2px}.ytWatch .ytSt{margin:0 12px 8px}
+.ytChBar{display:flex;align-items:center;gap:10px;padding:8px 12px}.ytChN{flex:1;min-width:0;cursor:pointer}.ytChN b{display:block;font-size:15px}
+.ytActs{display:flex;gap:8px;padding:4px 12px 8px;overflow-x:auto}
+.ytPill{background:#272727;color:#fff;border:0;border-radius:18px;padding:8px 14px;font-size:14px;cursor:pointer;white-space:nowrap;text-decoration:none;flex:none}.ytPill.on{background:#fff;color:#000}
+.ytDescBox{background:#272727;border-radius:12px;margin:6px 12px;padding:10px;font-size:13px;line-height:1.5}.ytDescBox summary{cursor:pointer;font-weight:600}
+.ytCmHead{display:flex;gap:12px;align-items:center;padding:12px 12px 4px}.ytSort{color:#aaa;cursor:pointer;font-size:13px}.ytSort.on{color:#fff;font-weight:700}
+.ytCmBox{display:flex;gap:10px;padding:8px 12px;align-items:flex-start}.ytCmBox textarea{flex:1;background:none;border:0;border-bottom:1px solid #444;color:#fff;font-size:14px;resize:none;outline:none;padding:4px 0}
+.ytCmSign{padding:10px 12px;color:#3ea6ff;cursor:pointer;font-size:14px}
+.ytCm{display:flex;gap:10px;padding:8px 12px}.ytCm .ytAv{width:34px;height:34px}.ytCmT{font-size:14px;line-height:1.45;white-space:pre-wrap;word-break:break-word}.ytCm small{color:#aaa}.ytRep{color:#3ea6ff;cursor:pointer;font-size:13px}
+.ytChRow{display:flex;gap:14px;align-items:center;padding:12px 4px;cursor:pointer;border-bottom:1px solid #222}.ytChAv{width:84px;height:84px;border-radius:50%;object-fit:cover;flex:none;background:#333}.ytChRow b{font-size:16px}.ytChRow small{display:block;color:#aaa;font-size:12px;line-height:1.5}
+.ytBanner{width:100%;height:110px;object-fit:cover;background:linear-gradient(90deg,#3a1f5c,#1b1530);display:block}
+.ytChHead{display:flex;gap:14px;align-items:center;padding:14px 12px;flex-wrap:wrap}.ytChHead .ytChAv{width:76px;height:76px}.ytChHead h2{margin:0;font-size:22px}
+.ytTabs{display:flex;gap:18px;padding:0 12px;border-bottom:1px solid #303030}.ytTabs span{padding:10px 2px;cursor:pointer;color:#aaa;font-weight:600;font-size:14px}.ytTabs span.on{color:#fff;border-bottom:2px solid #fff}
+.ytAbout{padding:14px 12px;font-size:14px;line-height:1.6;white-space:pre-wrap}
+.ytRow{display:flex;gap:12px;overflow-x:auto;padding:6px 12px 12px}.ytRow .ytCh{width:84px;text-align:center;cursor:pointer;flex:none;font-size:12px}.ytRow .ytCh img{width:64px;height:64px;border-radius:50%;object-fit:cover;background:#333}
+.ytPanel{text-align:center;padding:50px 20px}.ytPanel .big{font-size:60px}.ytPanel h3{margin:10px 0 6px}.ytPanel p{color:#aaa;font-size:14px;margin:0 0 16px}
+#ytNav{display:flex;flex:none;border-top:1px solid #272727;background:#0f0f0f}#ytNav button{flex:1;background:none;border:0;color:#aaa;padding:8px 0 6px;cursor:pointer;font-size:11px}#ytNav button b{display:block;font-size:20px;font-weight:400}#ytNav button.on{color:#fff}
+#ytMenu{position:absolute;right:8px;top:52px;background:#282828;border-radius:12px;min-width:220px;padding:6px 0;z-index:30;box-shadow:0 8px 28px #000a}#ytMenu div{padding:10px 16px;cursor:pointer;font-size:14px}#ytMenu div:hover{background:#3f3f3f}#ytMenu .hd{display:flex;gap:10px;align-items:center;border-bottom:1px solid #444;cursor:default}#ytMenu .hd:hover{background:none}
+#ytDlg{position:absolute;inset:0;background:#000a;z-index:40;display:flex;align-items:center;justify-content:center;padding:20px}#ytDlg[hidden],#ytMenu[hidden],#ytShSheet[hidden]{display:none}
+.ytDlgBox{background:#282828;border-radius:14px;padding:20px;max-width:340px;width:100%}.ytDlgBox h3{margin:0 0 8px}.ytDlgBox p{color:#ccc;font-size:14px;margin:0 0 16px}.ytDlgBtns{display:flex;gap:8px;justify-content:flex-end}
+#ytSh{height:100%;overflow-y:scroll;scroll-snap-type:y mandatory;overscroll-behavior:contain;background:#000;scrollbar-width:none}#ytSh::-webkit-scrollbar{display:none}
+.shI{height:100%;scroll-snap-align:start;scroll-snap-stop:always;display:flex;justify-content:center;position:relative;background:#000}
+.shV{position:relative;height:100%;aspect-ratio:9/16;max-width:100%;background:#111;overflow:visible}
+.shPh{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.5}.shF{position:absolute;inset:0;width:100%;height:100%;border:0;z-index:0}.shTap{position:absolute;inset:0;z-index:1}
+.shRail{position:absolute;right:8px;bottom:96px;display:flex;flex-direction:column;gap:14px;align-items:center;z-index:3}
+.shB{background:#0008;border:0;color:#fff;width:48px;height:48px;border-radius:50%;font-size:20px;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1}.shB small{font-size:10px;margin-top:2px}.shB.on{background:#fff;color:#000}
+.shInfo{position:absolute;left:10px;right:70px;bottom:14px;z-index:3;text-shadow:0 1px 4px #000}.shCh{display:flex;gap:8px;align-items:center;margin-bottom:6px;font-size:14px}.shCh .ytAv{width:32px;height:32px}.shT{font-size:13px;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+@media(min-width:700px){.shRail{right:-66px}.shInfo{right:10px}}
+#ytShSheet{position:absolute;left:0;right:0;bottom:0;height:68%;background:#181818;border-radius:16px 16px 0 0;z-index:25;display:flex;flex-direction:column;box-shadow:0 -6px 24px #000a}#ytShSheet .top{display:flex;justify-content:space-between;align-items:center;padding:10px 14px;border-bottom:1px solid #303030}#ytShSheet .sc{flex:1;overflow-y:auto}
+`;
 document.head.append(css);
-const body=document.createElement('div'); body.style.cssText='display:flex;flex-direction:column;flex:1;min-height:0;height:100%';
-body.innerHTML='<div id="ytTop"><b style="white-space:nowrap">▶ YouTube</b><input type="text" id="ytQ" placeholder="Search videos" autocomplete="off"/><button class="ytB" id="ytMic" title="Search by voice">🎤</button><button class="ytB" id="ytGo" title="Search">🔍</button><button class="ytB" id="ytSign" title="Sign in with Google">👤</button></div><div id="ytTabs"><button data-t="home" class="on">🏠 Home</button><button data-t="shorts">⚡ Shorts</button><button data-t="liked">❤️ Liked</button><button data-t="recent">🕘 Recent</button></div><div id="ytRec"></div><div id="ytBody"></div>';
+const body=document.createElement('div'); body.id='yt';
+body.innerHTML='<div id="ytTop"><button class="ytIc" id="ytHome" title="Home"><span class="ytLogo">▶</span><b>YouTube</b></button><div id="ytSearch"><input type="text" id="ytQ" placeholder="Search or type @channel" autocomplete="off"/><button id="ytGo" title="Search">🔍</button></div><button class="ytIc" id="ytMic" title="Search by voice">🎤</button><span id="ytAccBox"></span></div><div id="ytChips"></div><div id="ytBody"></div><div id="ytNav"><button data-t="home" class="on"><b>🏠</b>Home</button><button data-t="shorts"><b>⚡</b>Shorts</button><button data-t="subs"><b>📺</b>Subscriptions</button><button data-t="you"><b>👤</b>You</button></div><div id="ytMenu" hidden></div><div id="ytDlg" hidden></div>';
 mkApp('ytApp','YouTube','▶️','YouTube',body);
-const S={tab:'home',tok:'',liked:[],sh:[],si:0,map:{},cur:[],rec:JSON.parse(localStorage.getItem('ytRecent')||'[]')};
+
+// ---------- state + small helpers ----------
+const S={tab:'home',tok:'',exp:0,me:null,subs:{},subList:[],hist:[],cat:'',map:{},rate:{},started:false,rec:JSON.parse(localStorage.getItem('ytRecent')||'[]')};
+const SH={items:[],next:'',q:'',busy:false,io:null,cur:null};
 const hdr=()=>({Authorization:'Bearer '+(localStorage.getItem('token')||'')});
-const api=async(q,type)=>{ try{ return await (await fetch('/api/search?type='+type+'&q='+encodeURIComponent(q),{headers:hdr()})).json(); }catch(e){ return {error:'Search failed'}; } };
-const errMsg=j=>'<p style="color:#ffb300">'+esc(j&&j.error?(/not set up/i.test(j.error)?'YouTube search is not set up yet. The owner must add YOUTUBE_API_KEY on Render.':j.error):'Nothing found.')+'</p>';
-function recChips(){ Y('ytRec').innerHTML=S.rec.map(q=>'<span data-q="'+esc(q)+'">🕘 '+esc(q)+'</span>').join('')+(S.rec.length?'<span data-clear="1">✕ Clear</span>':''); }
-function list(title,items){ S.cur=items; items.forEach(v=>S.map[v.id]=v); Y('ytBody').innerHTML='<h4 style="margin:0 0 8px">'+esc(title)+'</h4>'+(items.length?'<div class="ytGrid">'+items.map(v=>'<div class="ytCard" data-id="'+esc(v.id)+'"><img loading="lazy" src="'+esc(v.img||'')+'" alt=""><b>'+esc(v.title)+'</b><small>'+esc(v.by||'')+'</small></div>').join('')+'</div>':'<p style="color:#aaa">Nothing here yet.</p>'); }
-function play(v){ const w=JSON.parse(localStorage.getItem('ytWatched')||'[]').filter(x=>x.id!==v.id); w.unshift(v); localStorage.setItem('ytWatched',JSON.stringify(w.slice(0,30)));
-  Y('ytBody').innerHTML='<button class="btn sm gray" id="ytBack">← Back</button><div class="ytVid"><iframe allow="autoplay; encrypted-media; fullscreen" allowfullscreen src="https://www.youtube-nocookie.com/embed/'+encodeURIComponent(v.id)+'?autoplay=1&rel=0&playsinline=1"></iframe></div><h4>'+esc(v.title)+'</h4><small style="color:#999">'+esc(v.by||'')+'</small>'; }
-function shortView(){ const v=S.sh[S.si]; if(!v) return; Y('ytBody').innerHTML='<div class="ytShort"><iframe allow="autoplay; encrypted-media" allowfullscreen src="https://www.youtube-nocookie.com/embed/'+encodeURIComponent(v.id)+'?autoplay=1&loop=1&playlist='+encodeURIComponent(v.id)+'&playsinline=1&rel=0"></iframe><div style="font-size:13px;text-align:center">'+esc(v.title)+'</div><div><button class="btn sm gray" data-sh="-1">▲ Previous</button> <button class="btn sm" data-sh="1">▼ Next</button></div></div>'; }
-async function go(t){ S.tab=t; document.querySelectorAll('#ytTabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===t)); const B=Y('ytBody'); B.innerHTML='<p style="color:#aaa">Loading…</p>';
-  if(t==='home'){ if(S.tok&&S.liked.length) return list('❤️ From your liked videos',S.liked.slice().sort(()=>Math.random()-.5)); const q=S.rec[0]||'trending music', j=await api(q,'yt'); return j.error||!(j.items||[]).length?B.innerHTML=errMsg(j):list(S.rec[0]?'Because you searched “'+q+'”':'Trending',j.items); }
-  if(t==='shorts'){ const j=await api(S.rec[0]||'funny','shorts'); if(j.error||!(j.items||[]).length) return B.innerHTML=errMsg(j); S.sh=j.items; S.si=0; return shortView(); }
-  if(t==='liked') return S.tok?list('❤️ Liked videos',S.liked):B.innerHTML='<p>Tap 👤 and sign in with Google to see the videos you liked.</p>';
-  if(t==='recent') return list('🕘 Recently watched',JSON.parse(localStorage.getItem('ytWatched')||'[]')); }
-async function search(q){ q=String(q||Y('ytQ').value).trim(); if(!q) return; Y('ytQ').value=q; S.rec=[q,...S.rec.filter(x=>x!==q)].slice(0,10); localStorage.setItem('ytRecent',JSON.stringify(S.rec)); recChips();
-  document.querySelectorAll('#ytTabs button').forEach(b=>b.classList.remove('on')); Y('ytBody').innerHTML='<p style="color:#aaa">Searching…</p>'; const j=await api(q,'yt'); j.error||!(j.items||[]).length?Y('ytBody').innerHTML=errMsg(j):list('Results for “'+q+'”',j.items); }
-async function loadLiked(){ const r=await fetch('https://www.googleapis.com/youtube/v3/videos?part=snippet&myRating=like&maxResults=30',{headers:{Authorization:'Bearer '+S.tok}}), j=await r.json(); if(j.error) throw new Error(j.error.message); S.liked=(j.items||[]).map(i=>({id:i.id,title:i.snippet.title,by:i.snippet.channelTitle,img:(i.snippet.thumbnails.medium||{}).url})); }
-async function signIn(){ const c=await fetch('/config').then(r=>r.json()).catch(()=>({})); if(!c.googleClientId) return toast('Google sign-in is not set up (owner: set GOOGLE_CLIENT_ID)');
-  if(!(window.google&&google.accounts&&google.accounts.oauth2)) await new Promise(ok=>{ const s=document.createElement('script'); s.src='https://accounts.google.com/gsi/client'; s.onload=ok; s.onerror=ok; document.head.append(s); });
-  if(!(window.google&&google.accounts&&google.accounts.oauth2)) return toast('Could not load Google sign-in');
-  google.accounts.oauth2.initTokenClient({client_id:c.googleClientId,scope:'https://www.googleapis.com/auth/youtube.readonly',callback:async r=>{ if(r.error||!r.access_token) return toast('Google sign-in cancelled'); S.tok=r.access_token; try{ await loadLiked(); toast('✅ YouTube account connected'); Y('ytSign').classList.add('on'); go('home'); }catch(e){ S.tok=''; toast('YouTube said: '+e.message); } }}).requestAccessToken(); }
-Y('ytSign').onclick=()=>{ if(S.tok){ S.tok=''; S.liked=[]; Y('ytSign').classList.remove('on'); toast('Signed out of YouTube'); go('home'); } else signIn(); };
+async function api(path,params){ try{ const r=await fetch('/api/ytx/'+path+'?'+new URLSearchParams(params||{}),{headers:hdr()}); return await r.json(); }catch(e){ return {error:'Could not load. Check your internet.'}; } }
+const fmtN=n=>{ n=Number(n)||0; const f=(x,s)=>(x.toFixed(x<10?1:0)).replace(/\.0$/,'')+s; return n>=1e9?f(n/1e9,'B'):n>=1e6?f(n/1e6,'M'):n>=1e3?f(n/1e3,'K'):String(n); };
+const fmtDur=s=>{ if(!s) return ''; const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60; return (h?h+':'+String(m).padStart(2,'0'):m)+':'+String(x).padStart(2,'0'); };
+const isoSec=d=>{ const m=/^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/.exec(d||''); return m?(+m[1]||0)*3600+(+m[2]||0)*60+(+m[3]||0):0; };
+const ago=iso=>{ const d=(Date.now()-new Date(iso))/1000; if(!(d>=0)) return ''; for(const [s,n] of [[31536000,'year'],[2592000,'month'],[604800,'week'],[86400,'day'],[3600,'hour'],[60,'minute']]) if(d>=s){ const k=Math.floor(d/s); return k+' '+n+(k>1?'s':'')+' ago'; } return 'just now'; };
+const err=j=>'<p class="ytErr">'+E(j&&j.error?j.error:'Nothing found.')+'</p>';
+const subHtml=cid=>'<button class="ytSub'+(S.subs[cid]?' on':'')+'" data-sub="'+E(cid)+'">'+(S.subs[cid]?'Subscribed ✓':'Subscribe')+'</button>';
+const nav=fn=>{ S.hist.push(fn); fn(); };
+function setBody(h){ stopShorts(); const B=Y('ytBody'); B.classList.remove('shorts'); B.innerHTML=h; B.scrollTop=0; }
+function pickTopic(){ return S.rec[0]||TOPICS[Math.floor(Math.random()*TOPICS.length)]; }
+
+// ---------- Google account ----------
+const tokenOk=()=>!!S.tok&&Date.now()<S.exp-30000;
+function restoreTok(){ try{ const o=JSON.parse(sessionStorage.getItem('ytTok')||'null'); if(o&&o.exp>Date.now()+60000){ S.tok=o.tok; S.exp=o.exp; } }catch(e){} }
+let gsiP=null;
+const loadGsi=()=>(window.google&&google.accounts&&google.accounts.oauth2)?Promise.resolve(true):(gsiP=gsiP||new Promise(ok=>{ const s=document.createElement('script'); s.src='https://accounts.google.com/gsi/client'; s.onload=()=>ok(!!(window.google&&google.accounts&&google.accounts.oauth2)); s.onerror=()=>{ gsiP=null; ok(false); }; document.head.append(s); }));
+async function signIn(){
+  const c=await fetch('/config').then(r=>r.json()).catch(()=>({})); if(!c.googleClientId){ toast('Google sign-in is not set up (owner: set GOOGLE_CLIENT_ID on Render)'); return false; }
+  if(!await loadGsi()){ toast('Could not load Google sign-in'); return false; }
+  return new Promise(ok=>{ google.accounts.oauth2.initTokenClient({client_id:c.googleClientId,scope:SCOPE,callback:async r=>{ if(r.error||!r.access_token){ toast('Google sign-in was cancelled'); return ok(false); } S.tok=r.access_token; S.exp=Date.now()+(+r.expires_in||3600)*1000; sessionStorage.setItem('ytTok',JSON.stringify({tok:S.tok,exp:S.exp})); await afterSign(false); ok(true); },error_callback:()=>ok(false)}).requestAccessToken(); });
+}
+async function g(method,path,params,bodyObj){ // call YouTube as the signed-in person
+  if(!tokenOk()&&!await signIn()) throw new Error('Sign in with Google first');
+  const r=await fetch('https://www.googleapis.com/youtube/v3/'+path+(params?'?'+new URLSearchParams(params):''),{method,headers:{Authorization:'Bearer '+S.tok,'Content-Type':'application/json'},body:bodyObj?JSON.stringify(bodyObj):undefined});
+  if(r.status===204) return {}; const j=await r.json().catch(()=>({}));
+  if(!r.ok){ if(r.status===401){ S.tok=''; sessionStorage.removeItem('ytTok'); paintAcc(); } throw new Error((j.error&&j.error.message)||('YouTube error '+r.status)); }
+  return j;
+}
+function gErr(e){ const m=String(e&&e.message||e); toast('⚠️ '+(/insufficient|scope|permission/i.test(m)?'Google did not allow this. Sign out, sign in again and accept the YouTube permission.':/quota/i.test(m)?'YouTube\'s daily limit for this site is used up. Try tomorrow.':/already|duplicate/i.test(m)?'Already done.':m)); }
+async function afterSign(quiet){
+  try{ const j=await g('GET','channels',{part:'snippet',mine:'true'}), c=j.items&&j.items[0]; S.me=c?{id:c.id,title:c.snippet.title,img:(c.snippet.thumbnails.default||{}).url}:{id:'',title:'Your Google account',img:''}; }catch(e){ S.me={id:'',title:'Your Google account',img:''}; }
+  paintAcc(); if(!quiet) toast('✅ Signed in to YouTube'); await loadSubs(); if(S.tab==='subs'||S.tab==='you') tab(S.tab);
+}
+async function loadSubs(){
+  S.subs={}; S.subList=[]; let tk=''; try{ for(let i=0;i<4;i++){ const j=await g('GET','subscriptions',{part:'snippet',mine:'true',maxResults:'50',order:'alphabetical',...(tk?{pageToken:tk}:{})}); (j.items||[]).forEach(s=>{ const cid=s.snippet.resourceId.channelId; S.subs[cid]=s.id; S.subList.push({cid,title:s.snippet.title,img:(s.snippet.thumbnails.default||{}).url}); }); tk=j.nextPageToken; if(!tk) break; } }catch(e){}
+  document.querySelectorAll('[data-sub]').forEach(b=>paintSub(b));
+}
+function paintSub(b){ const on=!!S.subs[b.dataset.sub]; b.classList.toggle('on',on); b.textContent=on?'Subscribed ✓':'Subscribe'; }
+function paintAcc(){
+  const a=Y('ytAccBox'); if(!a) return;
+  if(!tokenOk()||!S.me){ a.innerHTML='<button class="ytSignIn" id="ytAcc">👤 Sign in</button>'; return; }
+  a.innerHTML=S.me.img?'<img class="ytAccImg" id="ytAcc" src="'+E(S.me.img)+'" alt="">':'<span class="ytAccImg" id="ytAcc">'+E((S.me.title||'?')[0].toUpperCase())+'</span>';
+}
+function needSign(what){
+  if(tokenOk()) return Promise.resolve(true);
+  return new Promise(ok=>{ const d=Y('ytDlg'); d.hidden=false; d.innerHTML='<div class="ytDlgBox"><h3>Want to '+E(what)+'?</h3><p>Sign in with your Google account to like videos, comment and subscribe to channels.</p><div class="ytDlgBtns"><button class="ytBtn" data-x="0">Cancel</button><button class="ytBtn blue" data-x="1">Sign in</button></div></div>';
+    d.onclick=async e=>{ const b=e.target.closest('[data-x]'); if(!b&&e.target!==d) return; d.hidden=true; ok(b&&b.dataset.x==='1'?await signIn():false); }; });
+}
+function signOut(){ try{ if(S.tok&&window.google&&google.accounts&&google.accounts.oauth2) google.accounts.oauth2.revoke(S.tok,()=>{}); }catch(e){} S.tok=''; S.exp=0; S.me=null; S.subs={}; S.subList=[]; S.rate={}; sessionStorage.removeItem('ytTok'); paintAcc(); Y('ytMenu').hidden=true; toast('Signed out of YouTube'); tab(S.tab); }
+function accMenu(){
+  const m=Y('ytMenu'); if(!m.hidden){ m.hidden=true; return; } if(!tokenOk()) return signIn();
+  m.innerHTML='<div class="hd">'+(S.me.img?'<img class="ytAv" src="'+E(S.me.img)+'" alt="">':'<span class="ytAv"></span>')+'<b>'+E(S.me.title)+'</b></div>'+(S.me.id?'<div data-m="mine">🎬 Your channel</div>':'')+'<div data-m="liked">👍 Liked videos</div><div data-m="subs">📺 Subscriptions</div><div data-m="out">↪ Sign out</div>'; m.hidden=false;
+  m.onclick=e=>{ const d=e.target.closest('[data-m]'); if(!d) return; m.hidden=true; const k=d.dataset.m; if(k==='out') signOut(); else if(k==='mine') channel(S.me.id); else if(k==='liked') nav(likedView); else tab('subs'); };
+}
+// ---------- like / subscribe ----------
+async function checkRating(id){ try{ const j=await g('GET','videos/getRating',{id}); S.rate[id]=(j.items&&j.items[0]&&j.items[0].rating)||'none'; paintLike(id); }catch(e){} }
+function paintLike(id){ document.querySelectorAll('[data-act="like"][data-v="'+id+'"]').forEach(b=>b.classList.toggle('on',S.rate[id]==='like')); }
+async function toggleLike(id){
+  if(!await needSign('like this video')) return; if(S.rate[id]===undefined) await checkRating(id);
+  const was=S.rate[id]==='like'; try{ await g('POST','videos/rate',{id,rating:was?'none':'like'}); S.rate[id]=was?'none':'like'; const v=S.map[id]; if(v) v.likes=Math.max(0,(v.likes||0)+(was?-1:1)); document.querySelectorAll('.ytLkN[data-v="'+id+'"]').forEach(s=>s.textContent=fmtN(v?v.likes:0)); paintLike(id); }catch(e){ gErr(e); }
+}
+async function toggleSub(cid,btn){
+  if(!await needSign('subscribe to this channel')) return; btn.disabled=true;
+  try{ if(S.subs[cid]){ await g('DELETE','subscriptions',{id:S.subs[cid]}); delete S.subs[cid]; S.subList=S.subList.filter(x=>x.cid!==cid); toast('Unsubscribed'); }
+    else { const j=await g('POST','subscriptions',{part:'snippet'},{snippet:{resourceId:{kind:'youtube#channel',channelId:cid}}}); S.subs[cid]=j.id; toast('🔔 Subscribed'); }
+    document.querySelectorAll('[data-sub="'+cid+'"]').forEach(paintSub); }catch(e){ gErr(e); } btn.disabled=false;
+}
+// ---------- cards + lists ----------
+function card(v){ S.map[v.id]=v; return '<div class="ytCard" data-v="'+E(v.id)+'"><div class="ytTh"><img loading="lazy" src="'+E(v.img)+'" alt="">'+(v.live?'<span class="ytDur live">LIVE</span>':v.dur?'<span class="ytDur">'+fmtDur(v.dur)+'</span>':'')+'</div><div class="ytMeta">'+(v.av?'<img class="ytAv" data-c="'+E(v.cid)+'" src="'+E(v.av)+'" alt="">':'<span class="ytAv" data-c="'+E(v.cid)+'"></span>')+'<div><b>'+E(v.title)+'</b><small><span class="ytLink" data-c="'+E(v.cid)+'">'+E(v.by)+'</span><br>'+fmtN(v.views)+' views · '+ago(v.t)+'</small></div></div></div>'; }
+async function pager(host,fetcher,empty){
+  host.innerHTML='<div class="ytGrid"></div><div class="ytMore"></div>'; const gr=host.children[0], mo=host.children[1]; let tk='';
+  const load=async()=>{ mo.innerHTML='<div class="ytSpin">Loading…</div>'; const j=await fetcher(tk); if(j.error){ mo.innerHTML=err(j); return; } gr.insertAdjacentHTML('beforeend',(j.items||[]).map(card).join('')); tk=j.next||''; mo.innerHTML=tk?'<button class="ytBtn">Show more</button>':(gr.children.length?'':'<p class="ytErr">'+E(empty||'Nothing here yet.')+'</p>'); if(tk) mo.firstChild.onclick=load; };
+  await load();
+}
+const chRow=c=>'<div class="ytChRow" data-c="'+E(c.id)+'"><img class="ytChAv" src="'+E(c.img)+'" alt=""><div style="flex:1;min-width:0"><b>'+E(c.title)+'</b><small>'+E(c.handle)+(c.subs>=0?' · '+fmtN(c.subs)+' subscribers':'')+' · '+fmtN(c.videos)+' videos</small><small>'+E((c.desc||'').slice(0,90))+'</small></div>'+subHtml(c.id)+'</div>';
+// ---------- tabs ----------
+function chips(){ Y('ytChips').innerHTML=CATS.map(([n,c])=>'<span class="ytChip'+(S.cat===c?' on':'')+'" data-cat="'+c+'">'+n+'</span>').join('')+S.rec.slice(0,6).map(q=>'<span class="ytChip" data-q="'+E(q)+'">🕘 '+E(q)+'</span>').join(''); }
+function tab(t){
+  S.tab=t; S.hist=[]; Y('ytMenu').hidden=true; document.querySelectorAll('#ytNav button').forEach(b=>b.classList.toggle('on',b.dataset.t===t)); Y('ytChips').style.display=t==='home'?'flex':'none';
+  if(t==='home') home(); else if(t==='shorts') shorts(); else if(t==='subs') subsTab(); else youTab();
+}
+function home(){ chips(); setBody('<div class="ytPad" id="ytHm"></div>'); pager(Y('ytHm'),tk=>api('home',{cat:S.cat,...(tk?{page:tk}:{})}),'No videos for this category right now.'); }
+function panel(icon,title,text){ return '<div class="ytPanel"><div class="big">'+icon+'</div><h3>'+E(title)+'</h3><p>'+E(text)+'</p><button class="ytSignIn" data-act="signin">👤 Sign in</button></div>'; }
+async function subsTab(){
+  if(!tokenOk()) return setBody(panel('📺','Don\'t miss new videos','Sign in to see updates from your favorite YouTube channels.'));
+  setBody('<div class="ytPad"><div class="ytRow">'+(S.subList.length?S.subList.map(s=>'<div class="ytCh" data-c="'+E(s.cid)+'"><img src="'+E(s.img)+'" alt=""><div>'+E(s.title)+'</div></div>').join(''):'')+'</div><div id="ytSubFeed" class="ytSpin">Loading your feed…</div></div>');
+  if(!S.subList.length) return Y('ytSubFeed').outerHTML='<p class="ytErr">You have no subscriptions yet. Search a channel and tap Subscribe.</p>';
+  const rs=await Promise.all(S.subList.slice(0,8).map(s=>api('channel',{id:s.cid}))); if(S.tab!=='subs') return;
+  const items=rs.flatMap(r=>(r.items||[]).slice(0,4)).sort((a,b)=>new Date(b.t)-new Date(a.t)); const h=Y('ytSubFeed'); if(!h) return; h.className=''; h.innerHTML='<div class="ytGrid">'+items.map(card).join('')+'</div>';
+}
+function youTab(){
+  const w=JSON.parse(localStorage.getItem('ytWatched')||'[]');
+  setBody('<div class="ytPad">'+(tokenOk()&&S.me?'<div style="display:flex;gap:12px;align-items:center;padding:10px 0">'+(S.me.img?'<img class="ytChAv" style="width:64px;height:64px" src="'+E(S.me.img)+'" alt="">':'')+'<div><b style="font-size:18px">'+E(S.me.title)+'</b><div><span class="ytLink" style="color:#3ea6ff" data-act="liked">👍 Liked videos</span></div></div></div>':panel('👤','Enjoy your favorite videos','Sign in to like videos, comment and subscribe.'))+'<h4>History</h4>'+(w.length?'<div class="ytGrid">'+w.map(card).join('')+'</div>':'<p class="ytErr" style="color:#aaa">Videos you watch will show here.</p>')+'</div>');
+}
+async function likedView(){
+  setBody('<div class="ytPad"><button class="ytBack" data-act="back">← Back</button><h3>👍 Liked videos</h3><div id="ytLk2" class="ytSpin">Loading…</div></div>');
+  try{ const j=await g('GET','videos',{part:'snippet,contentDetails,statistics',myRating:'like',maxResults:'30'}); const items=(j.items||[]).map(i=>({id:i.id,title:i.snippet.title,by:i.snippet.channelTitle,cid:i.snippet.channelId,img:(i.snippet.thumbnails.medium||{}).url||'',dur:isoSec(i.contentDetails&&i.contentDetails.duration),views:+(i.statistics&&i.statistics.viewCount)||0,likes:+(i.statistics&&i.statistics.likeCount)||0,t:i.snippet.publishedAt,av:''})); items.forEach(v=>S.rate[v.id]='like'); const h=Y('ytLk2'); h.className=''; h.innerHTML=items.length?'<div class="ytGrid">'+items.map(card).join('')+'</div>':'<p class="ytErr">No liked videos yet.</p>'; }
+  catch(e){ Y('ytLk2').outerHTML=err({error:String(e.message)}); }
+}
+// ---------- search ----------
+function search(q){
+  q=String(q||Y('ytQ').value).trim(); if(!q) return; Y('ytQ').value=q; S.rec=[q,...S.rec.filter(x=>x!==q)].slice(0,10); localStorage.setItem('ytRecent',JSON.stringify(S.rec));
+  Y('ytChips').style.display='none'; document.querySelectorAll('#ytNav button').forEach(b=>b.classList.remove('on')); S.hist=[]; nav(()=>searchView(q));
+}
+async function searchView(q){
+  setBody('<div class="ytPad"><button class="ytBack" data-act="back">← Back</button><div id="ytSR" class="ytSpin">Searching…</div></div>');
+  let first=await api('search',{q}); const h=Y('ytSR'); if(!h) return; if(first.error){ h.className=''; return h.innerHTML=err(first); }
+  h.className=''; h.innerHTML=(first.channels||[]).map(chRow).join('')+'<div id="ytSV"></div>';
+  if(!(first.items||[]).length&&(first.channels||[]).length) return;
+  pager(Y('ytSV'),async tk=>{ if(first){ const f=first; first=null; return f; } return api('search',{q,page:tk}); },'No videos found.');
+}
+// ---------- channel page ----------
+const channel=(cid,handle)=>nav(()=>chView(cid,handle));
+async function chView(cid,handle){
+  setBody('<button class="ytBack" data-act="back">← Back</button><div class="ytSpin">Loading channel…</div>');
+  let first=await api('channel',cid?{id:cid}:{handle}); if(first.error) return Y('ytBody').innerHTML='<button class="ytBack" data-act="back">← Back</button>'+err(first);
+  const c=first.channel; Y('ytBody').innerHTML='<button class="ytBack" data-act="back">← Back</button>'+(c.banner?'<img class="ytBanner" src="'+E(c.banner)+'" alt="">':'<div class="ytBanner"></div>')
+   +'<div class="ytChHead"><img class="ytChAv" src="'+E(c.img)+'" alt=""><div style="flex:1;min-width:0"><h2>'+E(c.title)+'</h2><small style="color:#aaa">'+E(c.handle)+(c.subs>=0?' · '+fmtN(c.subs)+' subscribers':'')+' · '+fmtN(c.videos)+' videos</small></div>'+subHtml(c.id)+'</div>'
+   +'<div class="ytTabs"><span class="on" data-ct="v">Videos</span><span data-ct="a">About</span></div><div id="ytCT" class="ytPad"></div>';
+  const show=t=>{ document.querySelectorAll('.ytTabs span').forEach(s=>s.classList.toggle('on',s.dataset.ct===t)); const host=Y('ytCT'); if(t==='a') host.innerHTML='<div class="ytAbout">'+E(c.desc||'No description.')+'\n\nJoined '+new Date(c.joined).toLocaleDateString()+'\n'+fmtN(c.videos)+' videos'+(c.subs>=0?'\n'+fmtN(c.subs)+' subscribers':'')+'</div><p><a class="ytPill" target="_blank" rel="noopener" href="https://www.youtube.com/channel/'+E(c.id)+'">Open on YouTube</a></p>'; else pager(host,async tk=>{ if(first){ const f=first; first=null; return f; } return api('channel',{id:c.id,page:tk}); },'No videos yet.'); };
+  Y('ytBody').querySelector('.ytTabs').onclick=e=>{ const s=e.target.closest('[data-ct]'); if(s) show(s.dataset.ct); }; show('v');
+}
+// ---------- watch page + comments ----------
+const watch=id=>nav(()=>watchView(id));
+function addWatched(v){ if(!v) return; const w=JSON.parse(localStorage.getItem('ytWatched')||'[]').filter(x=>x.id!==v.id); w.unshift({id:v.id,title:v.title,by:v.by,cid:v.cid,img:v.img,dur:v.dur,views:v.views,t:v.t,av:v.av}); localStorage.setItem('ytWatched',JSON.stringify(w.slice(0,30))); }
+async function watchView(id){
+  const pre=S.map[id]; addWatched(pre);
+  setBody('<div class="ytWatch"><button class="ytBack" data-act="back">← Back</button><div class="ytPlayer"><iframe allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowfullscreen src="https://www.youtube-nocookie.com/embed/'+encodeURIComponent(id)+'?autoplay=1&rel=0&playsinline=1&modestbranding=1"></iframe></div><div id="ytWI"><h3 class="ytTitle">'+E(pre?pre.title:'')+'</h3></div><div id="ytCm"></div><div id="ytMoreV"></div></div>');
+  const j=await api('video',{id}); const wi=Y('ytWI'); if(!wi) return; if(j.error) return wi.innerHTML=err(j);
+  const v=j.video, c=j.channel||{id:v.cid,title:v.by,img:v.av,subs:-1}; S.map[v.id]=v; addWatched(v);
+  wi.innerHTML='<h3 class="ytTitle">'+E(v.title)+'</h3><div class="ytSt">'+fmtN(v.views)+' views · '+ago(v.t)+'</div><div class="ytChBar">'+(c.img?'<img class="ytAv big" data-c="'+E(c.id)+'" src="'+E(c.img)+'" alt="">':'')+'<div class="ytChN" data-c="'+E(c.id)+'"><b>'+E(c.title)+'</b><small>'+(c.subs>=0?fmtN(c.subs)+' subscribers':'')+'</small></div>'+subHtml(c.id)+'</div>'
+   +'<div class="ytActs"><button class="ytPill" data-act="like" data-v="'+E(v.id)+'">👍 <span class="ytLkN" data-v="'+E(v.id)+'">'+fmtN(v.likes)+'</span></button><button class="ytPill" data-act="share" data-v="'+E(v.id)+'">↗ Share</button><a class="ytPill" target="_blank" rel="noopener" href="https://www.youtube.com/watch?v='+encodeURIComponent(v.id)+'">Open on YouTube</a></div><details class="ytDescBox"><summary>Description</summary><div>'+E(v.desc).replace(/\n/g,'<br>')+'</div></details>';
+  if(tokenOk()) checkRating(v.id);
+  commentsUI(Y('ytCm'),v.id,v.comments);
+  const m=await api('channel',{id:c.id}); const mv=Y('ytMoreV'); if(mv&&m.items&&m.items.length) mv.innerHTML='<h4 style="margin:14px 12px 8px">More from '+E(c.title)+'</h4><div class="ytGrid" style="padding:0 12px">'+m.items.filter(x=>x.id!==v.id).slice(0,8).map(card).join('')+'</div>';
+}
+const cmHtml=c=>'<div class="ytCm"><img class="ytAv" src="'+E(c.img)+'" alt=""><div style="flex:1;min-width:0"><b style="font-size:13px">'+E(c.by)+'</b> <small>'+ago(c.t)+'</small><div class="ytCmT">'+E(c.text)+'</div><small>👍 '+fmtN(c.likes)+'</small>'+(c.replies?' <span class="ytRep" data-rep="'+E(c.id)+'">'+c.replies+' repl'+(c.replies>1?'ies':'y')+'</span>':'')+'<div class="ytRepBox"></div></div></div>';
+function commentsUI(host,vid,count){
+  let order='relevance',tk='';
+  host.innerHTML='<div class="ytCmHead"><b>'+(count!=null?fmtN(count)+' Comments':'Comments')+'</b><span class="ytSort on" data-o="relevance">Top</span><span class="ytSort" data-o="time">Newest</span></div><div class="ytCmBox"></div><div class="ytCmList"></div><div class="ytCmMore"></div>';
+  const box=host.querySelector('.ytCmBox'), list=host.querySelector('.ytCmList'), more=host.querySelector('.ytCmMore');
+  const paintBox=()=>{ if(!tokenOk()){ box.innerHTML='<div class="ytCmSign">👤 Sign in to add a comment…</div>'; box.firstChild.onclick=async()=>{ if(await needSign('comment')) paintBox(); }; return; }
+    box.innerHTML=(S.me&&S.me.img?'<img class="ytAv" src="'+E(S.me.img)+'" alt="">':'<span class="ytAv"></span>')+'<div style="flex:1"><textarea rows="1" maxlength="1000" placeholder="Add a comment…"></textarea><div style="text-align:right;margin-top:6px"><button class="ytBtn blue">Comment</button></div></div>';
+    const ta=box.querySelector('textarea'), btn=box.querySelector('button'); ta.oninput=()=>{ ta.style.height='auto'; ta.style.height=ta.scrollHeight+'px'; };
+    btn.onclick=async()=>{ const t=ta.value.trim(); if(!t) return; btn.disabled=true; try{ const j=await g('POST','commentThreads',{part:'snippet'},{snippet:{videoId:vid,topLevelComment:{snippet:{textOriginal:t}}}}); const s=j.snippet.topLevelComment.snippet; list.insertAdjacentHTML('afterbegin',cmHtml({id:j.id,by:s.authorDisplayName,img:s.authorProfileImageUrl,text:t,likes:0,t:s.publishedAt,replies:0})); ta.value=''; ta.style.height='auto'; toast('💬 Comment posted'); }catch(e){ gErr(e); } btn.disabled=false; }; };
+  const load=async reset=>{ if(reset){ tk=''; list.innerHTML=''; } more.innerHTML='<div class="ytSpin">Loading comments…</div>'; const j=await api('comments',{v:vid,order,...(tk?{page:tk}:{})}); if(j.error){ more.innerHTML=err(j); return; } if(j.off){ box.innerHTML=''; more.innerHTML='<p class="ytErr" style="color:#aaa">Comments are turned off for this video.</p>'; return; }
+    list.insertAdjacentHTML('beforeend',(j.items||[]).map(cmHtml).join('')); tk=j.next||''; more.innerHTML=tk?'<button class="ytBtn">Show more comments</button>':(list.children.length?'':'<p class="ytErr" style="color:#aaa">No comments yet.</p>'); if(tk) more.firstChild.onclick=()=>load(false); };
+  host.querySelector('.ytCmHead').onclick=e=>{ const s=e.target.closest('.ytSort'); if(!s) return; order=s.dataset.o; host.querySelectorAll('.ytSort').forEach(x=>x.classList.toggle('on',x===s)); load(true); };
+  list.onclick=async e=>{ const r=e.target.closest('[data-rep]'); if(!r) return; const bx=r.parentNode.querySelector('.ytRepBox'); if(bx.dataset.on){ bx.innerHTML=''; bx.dataset.on=''; return; } bx.dataset.on='1'; bx.innerHTML='<div class="ytSpin">Loading…</div>'; const j=await api('replies',{parent:r.dataset.rep}); bx.innerHTML=j.error?err(j):(j.items||[]).map(cmHtml).join(''); };
+  paintBox(); load(true); host._repaint=paintBox;
+}
+// ---------- Shorts: swipe up / down ----------
+function stopShorts(){ if(SH.io){ SH.io.disconnect(); SH.io=null; } SH.cur=null; }
+function shorts(){
+  stopShorts(); const B=Y('ytBody'); B.classList.add('shorts'); B.innerHTML='<div id="ytSh"><div class="ytSpin" style="margin-top:40vh">Loading Shorts…</div></div><div id="ytShSheet" hidden></div>';
+  SH.items=[]; SH.next=''; SH.q=pickTopic(); SH.busy=false;
+  SH.io=new IntersectionObserver(es=>es.forEach(en=>{ if(en.isIntersecting&&en.intersectionRatio>=.7) activate(en.target); }),{root:Y('ytSh'),threshold:[.7]}); loadShorts(true,0);
+}
+async function loadShorts(first,tries){
+  if(SH.busy||(!first&&!SH.next)) return; SH.busy=true; const j=await api('shorts',{q:SH.q,...(SH.next&&!first?{page:SH.next}:{})}); SH.busy=false; const sh=Y('ytSh'); if(!sh||S.tab!=='shorts') return;
+  if(j.error){ if(first) sh.innerHTML=err(j); return; } SH.next=j.next||'';
+  const fresh=(j.items||[]).filter(v=>!SH.items.some(x=>x.id===v.id)); fresh.forEach(v=>S.map[v.id]=v);
+  if(!fresh.length){ if(SH.next&&tries<3) return loadShorts(first,tries+1); if(first) sh.innerHTML='<p class="ytErr">No Shorts found right now.</p>'; return; }
+  if(first) sh.innerHTML=''; const start=SH.items.length; SH.items.push(...fresh); sh.insertAdjacentHTML('beforeend',fresh.map((v,k)=>shHtml(v,start+k)).join('')); sh.querySelectorAll('.shI').forEach(s=>{ if(!s._o){ s._o=1; SH.io&&SH.io.observe(s); } });
+}
+const shHtml=(v,i)=>'<section class="shI" data-i="'+i+'" data-v="'+E(v.id)+'"><div class="shV"><img class="shPh" src="'+E(v.img)+'" alt=""><div class="shTap"></div><div class="shRail"><button class="shB" data-act="like" data-v="'+E(v.id)+'">👍<small class="ytLkN" data-v="'+E(v.id)+'">'+fmtN(v.likes)+'</small></button><button class="shB" data-act="cmt" data-v="'+E(v.id)+'">💬<small>'+fmtN(v.comments)+'</small></button><button class="shB" data-act="share" data-v="'+E(v.id)+'">↗<small>Share</small></button></div><div class="shInfo"><div class="shCh">'+(v.av?'<img class="ytAv" data-c="'+E(v.cid)+'" src="'+E(v.av)+'" alt="">':'')+'<b class="ytLink" data-c="'+E(v.cid)+'">'+E(v.by)+'</b>'+subHtml(v.cid)+'</div><div class="shT">'+E(v.title)+'</div></div></div></section>';
+function activate(sec){
+  if(SH.cur===sec) return; if(SH.cur){ const f=SH.cur.querySelector('.shF'); if(f) f.remove(); } SH.cur=sec; const id=sec.dataset.v; sec._paused=false;
+  sec.querySelector('.shV').insertAdjacentHTML('afterbegin','<iframe class="shF" allow="autoplay; encrypted-media; fullscreen" allowfullscreen src="https://www.youtube-nocookie.com/embed/'+encodeURIComponent(id)+'?autoplay=1&loop=1&playlist='+encodeURIComponent(id)+'&playsinline=1&rel=0&modestbranding=1&controls=0&enablejsapi=1"></iframe>');
+  if(tokenOk()&&S.rate[id]===undefined) checkRating(id); paintLike(id); if(+sec.dataset.i>=SH.items.length-3) loadShorts(false,0);
+}
+function shortTap(sec){ const f=sec.querySelector('.shF'); if(!f) return; sec._paused=!sec._paused; try{ f.contentWindow.postMessage(JSON.stringify({event:'command',func:sec._paused?'pauseVideo':'playVideo',args:[]}),'*'); }catch(e){} }
+function openCmts(id){ const sh=Y('ytShSheet'); sh.hidden=false; sh.innerHTML='<div class="top"><b>Comments</b><button class="ytBtn" data-act="closesheet">✕</button></div><div class="sc"></div>'; commentsUI(sh.querySelector('.sc'),id,(S.map[id]||{}).comments); }
+async function share(id){ const url='https://www.youtube.com/watch?v='+id, v=S.map[id]; try{ if(navigator.share) await navigator.share({title:v?v.title:'YouTube',url}); else { await navigator.clipboard.writeText(url); toast('🔗 Link copied'); } }catch(e){} }
+// ---------- clicks + inputs ----------
+Y('ytBody').onclick=async e=>{
+  const t=e.target, act=t.closest('[data-act]'), sub=t.closest('[data-sub]');
+  if(sub) return toggleSub(sub.dataset.sub,sub);
+  if(act){ const a=act.dataset.act, id=act.dataset.v;
+    if(a==='back'){ S.hist.pop(); const f=S.hist[S.hist.length-1]; return f?f():tab(S.tab); }
+    if(a==='signin') return signIn().then(ok=>{ if(ok) tab(S.tab); });
+    if(a==='liked') return nav(likedView);
+    if(a==='like') return toggleLike(id); if(a==='share') return share(id); if(a==='cmt') return openCmts(id);
+    if(a==='closesheet'){ Y('ytShSheet').hidden=true; Y('ytShSheet').innerHTML=''; return; } }
+  const tap=t.closest('.shTap'); if(tap) return shortTap(tap.closest('.shI'));
+  const rec=t.closest('[data-rep]'); if(rec) return;
+  const c=t.closest('[data-c]'); if(c&&c.dataset.c) return channel(c.dataset.c);
+  const v=t.closest('.ytCard'); if(v) return watch(v.dataset.v);
+};
+Y('ytChips').onclick=e=>{ const c=e.target.closest('.ytChip'); if(!c) return; if(c.dataset.q!==undefined) return search(c.dataset.q); S.cat=c.dataset.cat; S.hist=[]; home(); };
+Y('ytNav').onclick=e=>{ const b=e.target.closest('button'); if(b){ Y('ytQ').value=''; tab(b.dataset.t); } };
+Y('ytHome').onclick=()=>{ Y('ytQ').value=''; tab('home'); };
 Y('ytGo').onclick=()=>search(); Y('ytQ').addEventListener('keydown',e=>{ if(e.key==='Enter') search(); });
+Y('ytAccBox').onclick=()=>{ if(tokenOk()&&S.me) accMenu(); else signIn(); };
+document.addEventListener('click',e=>{ const m=Y('ytMenu'); if(m&&!m.hidden&&!e.target.closest('#ytMenu')&&!e.target.closest('#ytAccBox')) m.hidden=true; });
+document.addEventListener('keydown',e=>{ if(S.tab!=='shorts'||!Y('ytSh')||Y('ytApp').style.display!=='flex'||/INPUT|TEXTAREA/.test((e.target||{}).tagName||'')) return; if(e.key==='ArrowDown'||e.key==='ArrowUp'){ e.preventDefault(); Y('ytSh').scrollBy({top:(e.key==='ArrowDown'?1:-1)*Y('ytSh').clientHeight,behavior:'smooth'}); } });
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition; let rec=null;
 Y('ytMic').onclick=()=>{ if(!SR) return alert('Voice search needs Chrome (or a browser with speech recognition).'); if(rec){ rec.stop(); return; }
-  rec=new SR(); rec.lang=localStorage.getItem('gmLang')||'en-IN'; rec.interimResults=false; rec.onresult=e=>{ search(e.results[0][0].transcript); }; rec.onend=()=>{ rec=null; Y('ytMic').classList.remove('on'); }; rec.onerror=e=>{ if(e.error==='not-allowed') alert('Allow microphone access for this site.'); }; rec.start(); Y('ytMic').classList.add('on'); };
-Y('ytTabs').onclick=e=>{ const b=e.target.closest('button'); if(b) go(b.dataset.t); };
-Y('ytRec').onclick=e=>{ const s=e.target.closest('span'); if(!s) return; if(s.dataset.clear){ S.rec=[]; localStorage.removeItem('ytRecent'); recChips(); } else search(s.dataset.q); };
-Y('ytBody').onclick=e=>{ const c=e.target.closest('.ytCard'); if(c&&S.map[c.dataset.id]) return play(S.map[c.dataset.id]);
-  if(e.target.id==='ytBack') return S.cur.length?list('Back',S.cur):go(S.tab);
-  const sh=e.target.closest('[data-sh]'); if(sh){ S.si=(S.si+(+sh.dataset.sh)+S.sh.length)%S.sh.length; shortView(); } };
-const _o=openModal; openModal=function(id){ _o(id); if(id==='ytApp'){ recChips(); go(S.tab); } };
+  rec=new SR(); rec.lang=localStorage.getItem('gmLang')||'en-IN'; rec.interimResults=false; rec.onresult=e=>{ search(e.results[0][0].transcript); }; rec.onend=()=>{ rec=null; Y('ytMic').style.background=''; }; rec.onerror=e=>{ if(e.error==='not-allowed') alert('Allow microphone access for this site.'); }; rec.start(); Y('ytMic').style.background='#e53935'; };
+// ---------- open / close ----------
+function ytOpen(){ if(!S.started){ S.started=true; restoreTok(); paintAcc(); if(tokenOk()) afterSign(true); } else paintAcc(); tab(S.tab); }
+const _o=openModal; openModal=function(id){ _o(id); if(id==='ytApp') ytOpen(); };
+const _c=closeModal; closeModal=function(id){ if(id==='ytApp'){ stopShorts(); Y('ytBody').innerHTML=''; } _c(id); };
+paintAcc();
 })();
 
 /* ===== TV mode + QR / code sign-in ===== */
