@@ -141,8 +141,12 @@ async function main() {
   const buttons = ['install', 'debBtn', 'reset'].map($);
   async function job(fn) {
     busy = true; buttons.forEach(b => b.disabled = true);
+    const start = Date.now(), timer = setInterval(() => {
+      $('status').textContent = $('status').textContent.replace(/ \(\d+s\)$/, '') + ` (${Math.round((Date.now() - start) / 1000)}s)`;
+    }, 1000);
     try { await fn(); say('Done ✅'); }
     catch (e) { say('⚠️ ' + e.message); }
+    clearInterval(timer);
     busy = false; waiter = null; buttons.forEach(b => b.disabled = false); term.focus();
   }
 
@@ -159,7 +163,9 @@ async function main() {
     job(async () => {
       await data.writeFile('/upload.deb', new Uint8Array(await f.arrayBuffer()));
       if (await sh('cp /data/upload.deb /tmp/upload.deb')) throw new Error('Could not copy the file');
-      await install('/tmp/upload.deb');
+      say('Installing…');
+      // fast way: works when everything the file needs is already here
+      if (await sh('apt-get install -y --no-install-recommends /tmp/upload.deb')) await install('/tmp/upload.deb');
     });
   };
   $('reset').onclick = async () => {
