@@ -15,14 +15,14 @@ const io = new Server(server, { maxHttpBufferSize: 5e7, cors: { origin: '*' } })
 const DB_FILE = path.join(process.env.DATA_DIR || __dirname, 'db.json');
 let db = {
   totalVisits: 0, visitors: [], users: [], friends: {}, requests: {}, global: [], dms: {}, files: [],
-  profiles: {}, blocks: {}, accounts: {}, sessions: {}, push: {}, bans: [], strikes: {}, ips: {}, cids: {}, badWords: [], reports: [], groups: {}
+  profiles: {}, blocks: {}, accounts: {}, sessions: {}, push: {}, bans: [], strikes: {}, ips: {}, cids: {}, badWords: [], reports: [], groups: {}, vouchers: {}, cards: {}
 };
 let M = null;
 const logErr = e => console.error('Storage error:', e.message);
 const metaOf = () => ({
   totalVisits: db.totalVisits, visitors: db.visitors, users: db.users, friends: db.friends, requests: db.requests,
   profiles: db.profiles, blocks: db.blocks, accounts: db.accounts, sessions: db.sessions, push: db.push,
-  bans: db.bans, strikes: db.strikes, ips: db.ips, cids: db.cids, badWords: db.badWords, reports: db.reports, groups: db.groups
+  bans: db.bans, strikes: db.strikes, ips: db.ips, cids: db.cids, badWords: db.badWords, reports: db.reports, groups: db.groups, vouchers: db.vouchers, cards: db.cards
 });
 
 async function initStorage() {
@@ -546,7 +546,41 @@ app.get('/sw.js', (req, res) => { res.set('Content-Type', 'application/javascrip
 // Files are saved as normal files in DATA_DIR/drive (NOT inside the database). On Render, attach a persistent Disk and set DATA_DIR to its mount path (e.g. /data), otherwise files vanish on every restart.
 const DRIVE_DIR = path.join(process.env.DATA_DIR || __dirname, 'drive');
 try { fs.mkdirSync(DRIVE_DIR, { recursive: true }); } catch (e) { console.error('Drive folder error:', e.message); }
-const DRIVE_QUOTA = (Number(process.env.DRIVE_QUOTA_MB) || 2048) * 1024 * 1024;
+// ---- Cloud storage (S3-compatible: Cloudflare R2, Filebase, Backblaze B2...) ----
+// Set these 4 on Render and Drive files are kept in the bucket (they survive restarts):  S3_KEY_ID  S3_SECRET  S3_BUCKET  S3_ENDPOINT   (optional: S3_REGION)
+// The local drive folder then works only as a temporary cache. Without them everything works as before (files on the local disk).
+let s3 = null, S3CMD = null;
+const S3_BUCKET = process.env.S3_BUCKET || '';
+if (process.env.S3_KEY_ID && process.env.S3_SECRET && S3_BUCKET && process.env.S3_ENDPOINT) {
+  try {
+    const sdk = require('@aws-sdk/client-s3'); S3CMD = sdk;
+    let ep = process.env.S3_ENDPOINT.trim(); if (!/^https?:\/\//.test(ep)) ep = 'https://' + ep;
+    ep = new URL(ep).origin; // keep only the address (a "/bucket" on the end would break it)
+    s3 = new sdk.S3Client({ region: process.env.S3_REGION || (/r2\.cloudflarestorage\.com/.test(ep) ? 'auto' : 'us-east-1'), endpoint: ep, forcePathStyle: true,
+      credentials: { accessKeyId: process.env.S3_KEY_ID.trim(), secretAccessKey: process.env.S3_SECRET.trim() },
+      requestChecksumCalculation: 'WHEN_REQUIRED', responseChecksumValidation: 'WHEN_REQUIRED' });
+  } catch (e) { s3 = null; console.error('!!! S3 settings found but the storage library could not start (' + e.message + '). Drive files stay on the local disk.'); }
+}
+const S3_ON = !!s3;
+const s3Put = (file, key, size) => s3.send(new S3CMD.PutObjectCommand({ Bucket: S3_BUCKET, Key: key, Body: fs.createReadStream(file), ContentLength: size, ContentType: 'application/octet-stream' }));
+const s3Del = key => s3.send(new S3CMD.DeleteObjectCommand({ Bucket: S3_BUCKET, Key: key })).catch(e => console.error('S3 delete:', e.message));
+const dlJobs = {};
+async function ensureLocal(f) { // returns the local path of a Drive file, fetching it from the bucket first if it is not cached here
+  const p = path.join(DRIVE_DIR, path.basename(String(f.disk)));
+  if (fs.existsSync(p)) { if (S3_ON) fs.utimes(p, new Date(), new Date(), () => {}); return p; }
+  if (!S3_ON) return p;
+  if (!dlJobs[p]) dlJobs[p] = (async () => {
+    const r = await s3.send(new S3CMD.GetObjectCommand({ Bucket: S3_BUCKET, Key: path.basename(String(f.disk)) }));
+    await require('stream/promises').pipeline(r.Body, fs.createWriteStream(p + '.dl'));
+    fs.renameSync(p + '.dl', p);
+  })().finally(() => { delete dlJobs[p]; });
+  await dlJobs[p]; return p;
+}
+if (S3_ON) {
+  setTimeout(async () => { try { const k = '_hpos-selftest'; await s3.send(new S3CMD.PutObjectCommand({ Bucket: S3_BUCKET, Key: k, Body: 'ok' })); await s3Del(k); console.log('Cloud storage OK: Drive files are saved in bucket "' + S3_BUCKET + '".'); } catch (e) { console.error('!!! Cloud storage test FAILED (' + (e.name || '') + ': ' + e.message + '). Check S3_KEY_ID, S3_SECRET, S3_BUCKET and S3_ENDPOINT on Render. New uploads will fail until this is fixed.'); } }, 3000);
+  setInterval(() => { const cut = Date.now() - 3 * 3600e3; fs.readdir(DRIVE_DIR, (e, l) => (l || []).filter(x => /\.(bin|dl)$/.test(x)).forEach(x => { const p = path.join(DRIVE_DIR, x); fs.stat(p, (e2, st) => { if (!e2 && st.mtimeMs < cut && !dlJobs[p]) fs.unlink(p, () => {}); }); })); }, 1800e3); // cache: forget copies not used for 3 hours
+}
+const DRIVE_QUOTA = (Number(process.env.DRIVE_QUOTA_MB) || (S3_ON ? 500 : 2048)) * 1024 * 1024;
 const fileSize = f => f.size || (f.url ? Math.floor(String(f.url).length * 0.75) : 0);
 const driveUsed = n => db.files.reduce((t, f) => t + (f.uploader === n && !f.ref ? fileSize(f) : 0), 0);
 const drivePending = {}; // uploadId -> in-progress chunked upload
@@ -556,9 +590,10 @@ function driveDropBlob(f) { // delete the stored file only when no other record 
   if (!f.disk) return;
   const rest = db.files.filter(x => x.disk === f.disk);
   if (rest.length) { if (!rest.some(x => !x.ref)) { rest[0].ref = false; pFile(rest[0]); } return; } // still used: make sure someone is charged for the space
-  fs.unlink(diskPath(f), () => {});
+  fs.unlink(diskPath(f), () => {}); if (S3_ON) s3Del(path.basename(String(f.disk)));
 }
 function driveReconcile() { // forget records whose file is gone (e.g. disk was wiped)
+  if (S3_ON) return; // files live in the bucket, the local folder is only a cache
   const gone = db.files.filter(f => f.disk && !fs.existsSync(diskPath(f)));
   if (!gone.length) return;
   db.files = db.files.filter(f => !gone.includes(f)); gone.forEach(f => pFileDel(f.id));
@@ -590,10 +625,12 @@ app.post('/drive/chunk', express.raw({ type: () => true, limit: '9mb' }), (req, 
     if (idx < total - 1) return res.json({ ok: true, next: u.next });
     if (u.got !== u.size) { fs.unlink(u.tmp, () => {}); delete drivePending[id]; return res.status(400).json({ error: 'File incomplete, try again' }); }
     const final = u.stored + '.bin';
-    fs.rename(u.tmp, path.join(DRIVE_DIR, final), e2 => {
+    fs.rename(u.tmp, path.join(DRIVE_DIR, final), async e2 => {
       delete drivePending[id];
       if (e2) return res.status(500).json({ error: 'Could not save the file' });
+      if (S3_ON) try { await s3Put(path.join(DRIVE_DIR, final), final, u.size); } catch (e3) { fs.unlink(path.join(DRIVE_DIR, final), () => {}); console.error('S3 upload failed:', e3.message); return res.status(502).json({ error: 'Cloud storage did not accept the file. Owner: check Render Logs.' }); }
       const file = { id: uid(), t: Date.now(), name: u.name, type: u.type, size: u.size, disk: final, uploader: n, scope: u.shared ? 'shared' : 'private' };
+      if (/wav/i.test(u.type + u.name)) { const d = wavSecs(path.join(DRIVE_DIR, final)); if (d) file.dur = d; } // remember the length so the ESP list never has to download the file
       db.files.push(file); pFile(file);
       if (file.scope === 'shared') A().emit('new_cloud_file', slimF(file)); else to(n, 'new_cloud_file', slimF(file));
       res.json({ ok: true, done: true, id: file.id });
@@ -609,7 +646,7 @@ app.get('/drive/file/:id', (req, res) => {
   res.set({ 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': 'sandbox', 'Cache-Control': 'private, max-age=3600' });
   res.type(SAFE_INLINE.test(f.type) ? f.type : 'application/octet-stream');
   if (!inline) res.attachment(f.name);
-  if (f.disk) return res.sendFile(diskPath(f), err => { if (err && !res.headersSent) res.status(404).send('File missing'); });
+  if (f.disk) return ensureLocal(f).then(p => res.sendFile(p, err => { if (err && !res.headersSent) res.status(404).send('File missing'); }), () => { if (!res.headersSent) res.status(404).send('File missing'); });
   const m = /^data:([^;,]*);base64,(.*)$/s.exec(f.url || ''); // older files saved inside the database
   if (!m) return res.status(404).send('No data');
   res.send(Buffer.from(m[2], 'base64'));
@@ -852,6 +889,7 @@ function wavSecs(file) { // read the WAV header only
   return 0;
 }
 function durationOf(f) {
+  if (f.dur) return f.dur;
   if (durCache[f.id] !== undefined) return durCache[f.id];
   const size = sizeOf(f); let s = 0;
   if (/wav/i.test(f.type + f.name)) s = wavSecs(diskPath(f)); else if (kindOf(f) === 'music') s = Math.round(size * 8 / 128000); // mp3: estimate at 128 kbps
@@ -877,7 +915,8 @@ app.get('/api/device/media-list', deviceAuth, (req, res) => {
 app.get('/api/device/download', deviceAuth, async (req, res) => {
   const f = findDevFile(req.query.id);
   if (!f) return res.status(404).json({ error: 'Not found' });
-  let file = diskPath(f), type = SAFE_INLINE.test(f.type) ? f.type : 'application/octet-stream';
+  let file, type = SAFE_INLINE.test(f.type) ? f.type : 'application/octet-stream';
+  try { file = await ensureLocal(f); } catch (e) { return res.status(404).json({ error: 'File missing' }); }
   if (req.query.fmt === 'wav44' && kindOf(f) === 'music') {
     if (!(await hasTool('ffmpeg'))) return res.status(501).json({ error: 'ffmpeg is not installed on the server' });
     const out = path.join(DEV_CACHE, 'a_' + path.basename(f.id).replace(/[^\w-]/g, '') + '.wav');
@@ -897,7 +936,7 @@ app.get('/api/device/image', deviceAuth, async (req, res) => {
   const w = clampInt(req.query.w, 16, 480, 240), h = clampInt(req.query.h, 16, 480, 320), fit = req.query.fit === 'contain' ? 'contain' : 'cover';
   const out = path.join(DEV_CACHE, 'i_' + f.id.replace(/[^\w-]/g, '') + '_' + w + 'x' + h + fit + '.jpg');
   try {
-    if (!fs.existsSync(out)) await queued(async () => fs.writeFileSync(out, await jpeg(sharp(diskPath(f), { failOn: 'none' }).rotate().resize(w, h, { fit, background: '#000' }).flatten({ background: '#000' }))));
+    if (!fs.existsSync(out)) await queued(async () => fs.writeFileSync(out, await jpeg(sharp(await ensureLocal(f), { failOn: 'none' }).rotate().resize(w, h, { fit, background: '#000' }).flatten({ background: '#000' }))));
     sendCached(res, out, 'image/jpeg');
   } catch (e) { res.status(500).json({ error: 'Could not convert this image' }); }
 });
@@ -913,7 +952,7 @@ const pdfDocs = {}; // tiny cache so flipping pages does not re-read the whole P
 async function loadPdf(f) {
   if (!pdfjsLib) { try { pdfjsLib = await import('pdfjs-dist/legacy/build/pdf.mjs'); napiCanvas = require('@napi-rs/canvas'); } catch (e) { pdfjsLib = null; throw new Error('PDF converter is not installed (npm install pdfjs-dist @napi-rs/canvas)'); } }
   let c = pdfDocs[f.id];
-  if (!c) c = pdfDocs[f.id] = { p: pdfjsLib.getDocument({ data: new Uint8Array(fs.readFileSync(diskPath(f))), isEvalSupported: false, useSystemFonts: true, verbosity: 0 }).promise };
+  if (!c) c = pdfDocs[f.id] = { p: pdfjsLib.getDocument({ data: new Uint8Array(fs.readFileSync(await ensureLocal(f))), isEvalSupported: false, useSystemFonts: true, verbosity: 0 }).promise };
   c.t = Date.now();
   try { return await c.p; } catch (e) { delete pdfDocs[f.id]; throw e; }
 }
@@ -1058,6 +1097,136 @@ app.post('/api/device/hub-state', deviceAuth, express.json({ limit: '4kb' }), (r
   res.json({ ok: true, seq: hub.seq });
 });
 // ==== HP OS DEVICE API END ====
+
+// ==== WALLET BEGIN: coin vouchers + HP Bank card ====
+// These are IN-APP coins only (no real money). Vouchers: turn coins into a code you can print/share; the code turns back into coins.
+// Card: a virtual card tied to your coins. Paying with it sends a one-time code (OTP) to the CARD OWNER, who must give it to the payer.
+const WJ = express.json({ limit: '2kb' });
+const VOUCH = () => db.vouchers || (db.vouchers = {}), CARDS = () => db.cards || (db.cards = {});
+const walletUser = req => nameOfToken(String(req.get('x-token') || (req.get('authorization') || '').replace(/^Bearer /, '')));
+const walletAuth = (req, res, next) => { res.set('Cache-Control', 'no-store'); const n = walletUser(req); if (!n) return res.status(401).json({ error: 'Please log in' }); req.wu = n; next(); };
+const wHits = {}; // simple limiter: key -> timestamps
+const wLimited = (key, max, ms) => { const now = Date.now(), a = (wHits[key] = (wHits[key] || []).filter(t => now - t < ms)); if (a.length >= max) return true; a.push(now); return false; };
+setInterval(() => { const n = Date.now(); Object.keys(wHits).forEach(k => { wHits[k] = wHits[k].filter(t => n - t < 3600e3); if (!wHits[k].length) delete wHits[k]; }); }, 600e3);
+const COIN_UNIT = process.env.COIN_UNIT || 'coin';
+const LOAN_LIMIT = Number(process.env.LOAN_LIMIT) || 500, LOAN_FEE = 0.1;
+const spendCoins = (n, amt) => { if (isReal(n)) return true; const p = prof(n); if (p.coins < amt) return false; p.coins -= amt; return true; };
+const pushCoins = (n, gained) => { const p = prof(n); pMeta(); stats(); to(n, 'coins', { coins: p.coins, gained: gained || 0 }); };
+const intIn = (v, lo, hi) => { v = Number(v); return Number.isInteger(v) && v >= lo && v <= hi ? v : 0; };
+
+// ---- coin vouchers ----
+const vNorm = c => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+const vHash = c => sha('voucher:' + vNorm(c));
+function genVoucherCode() { const AL = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', b = crypto.randomBytes(12); let s = ''; for (const x of b) s += AL[x % AL.length]; return 'HPC-' + s.slice(0, 4) + '-' + s.slice(4, 8) + '-' + s.slice(8, 12); }
+app.post('/api/coins/voucher', walletAuth, WJ, (req, res) => { // make a voucher: takes the coins from you now, the code gives them to whoever redeems it
+  const n = req.wu, amt = intIn(req.body && req.body.amount, 1, isReal(n) ? 1e8 : 1e6);
+  if (!amt) return res.status(400).json({ error: 'Enter a whole number of coins (1 to ' + (isReal(n) ? '100,000,000' : '1,000,000') + ')' });
+  const V = VOUCH(), mine = Object.values(V).filter(v => v.by === n && !v.red);
+  if (mine.length >= 30) return res.status(400).json({ error: 'You already have 30 unused vouchers. Cancel or share some first.' });
+  if (!spendCoins(n, amt)) return res.status(400).json({ error: 'You do not have enough coins' });
+  let code, h; do { code = genVoucherCode(); h = vHash(code); } while (V[h]);
+  V[h] = { id: h.slice(0, 12), by: n, amount: amt, t: Date.now(), last4: code.slice(-4), red: null };
+  pushCoins(n); res.json({ ok: true, code, amount: amt, id: V[h].id, unit: COIN_UNIT });
+});
+app.get('/api/coins/vouchers', walletAuth, (req, res) => {
+  res.json({ unit: COIN_UNIT, items: Object.values(VOUCH()).filter(v => v.by === req.wu).sort((a, b) => b.t - a.t).slice(0, 60).map(v => ({ id: v.id, amount: v.amount, t: v.t, last4: v.last4, redeemedBy: v.red ? v.red.by : '', redeemedAt: v.red ? v.red.t : 0 })) });
+});
+app.post('/api/coins/voucher-cancel', walletAuth, WJ, (req, res) => { // lost the code? cancel it and get the coins back
+  const V = VOUCH(), k = Object.keys(V).find(x => V[x].id === String((req.body || {}).id) && V[x].by === req.wu);
+  if (!k) return res.status(404).json({ error: 'Voucher not found' });
+  if (V[k].red) return res.status(400).json({ error: 'This voucher was already used' });
+  const amt = V[k].amount; delete V[k]; prof(req.wu).coins += amt; pushCoins(req.wu, 0); res.json({ ok: true, refunded: amt });
+});
+app.post('/api/coins/redeem', walletAuth, WJ, (req, res) => {
+  const n = req.wu, ip = clientIp(req);
+  if (wLimited('rf:' + n, 10, 600e3) || wLimited('rfi:' + ip, 20, 600e3)) return res.status(429).json({ error: 'Too many tries. Wait 10 minutes.' });
+  const code = vNorm((req.body || {}).code); if (code.length < 8) return res.status(400).json({ error: 'Type the full code' });
+  const V = VOUCH(), v = V[vHash(code)];
+  if (!v) return res.status(404).json({ error: 'That code is not valid' });
+  if (v.red) return res.status(400).json({ error: 'That code was already used' });
+  wHits['rf:' + n] = []; wHits['rfi:' + ip] = []; // a correct code clears the failed-try counter
+  v.red = { by: n, t: Date.now() }; prof(n).coins += v.amount; pushCoins(n, v.amount);
+  if (v.by !== n) to(v.by, 'toast', '🎟️ Your ' + v.amount + '-' + COIN_UNIT + ' voucher ending ' + v.last4 + ' was used by ' + n);
+  res.json({ ok: true, amount: v.amount, unit: COIN_UNIT });
+});
+
+// ---- HP Bank card ----
+const pinHash = (pin, salt) => crypto.scryptSync(String(pin), salt, 32).toString('hex');
+const same = (a, b) => { a = Buffer.from(String(a)); b = Buffer.from(String(b)); return a.length === b.length && crypto.timingSafeEqual(a, b); };
+const cardNo = () => { let s = '9'; const b = crypto.randomBytes(15); for (const x of b) s += x % 10; return s; };
+const cardView = (n, c) => ({ has: true, number: c.num, name: n, exp: c.exp, loan: c.owed || 0, limit: LOAN_LIMIT, tx: (c.tx || []).slice(-15).reverse() });
+function newCard(n, pin, old) {
+  const salt = crypto.randomBytes(8).toString('hex'), cvv = String(crypto.randomInt(0, 1000)).padStart(3, '0'), d = new Date(); d.setFullYear(d.getFullYear() + 5);
+  let num; do { num = cardNo(); } while (Object.values(CARDS()).some(c => c.num === num));
+  const c = { num, exp: String(d.getMonth() + 1).padStart(2, '0') + '/' + String(d.getFullYear()).slice(2), salt, cvvH: pinHash(cvv, salt), pinH: pinHash(pin, salt), made: Date.now(), owed: old ? old.owed || 0 : 0, tx: old ? old.tx || [] : [] };
+  CARDS()[n] = c; pMeta(); return { c, cvv };
+}
+app.get('/api/card/me', walletAuth, (req, res) => { const c = CARDS()[req.wu]; res.json(c ? { ...cardView(req.wu, c), coins: prof(req.wu).coins } : { has: false, limit: LOAN_LIMIT }); });
+app.post('/api/card/create', walletAuth, WJ, (req, res) => { // make your card (or replace it: old number stops working, your loan and history stay)
+  const n = req.wu, pin = String((req.body || {}).pin || ''), cur = CARDS()[n];
+  if (!/^\d{4}$/.test(pin)) return res.status(400).json({ error: 'Choose a 4-digit PIN' });
+  if (cur) { if (wLimited('pin:' + n, 5, 600e3)) return res.status(429).json({ error: 'Too many wrong PINs. Wait 10 minutes.' }); if (!same(pinHash(String((req.body || {}).oldPin || ''), cur.salt), cur.pinH)) return res.status(403).json({ error: 'Your current PIN is wrong' }); }
+  const { c, cvv } = newCard(n, pin, cur); res.json({ ...cardView(n, c), cvv }); // the CVV is shown only now - it is not stored in readable form
+});
+function cardPayOk(buyer, ip, b) { // checks the details typed by whoever is paying; returns { owner, card } or { err }
+  if (wLimited('cp:' + buyer, 8, 600e3) || wLimited('cpi:' + ip, 15, 600e3)) return { err: 'Too many tries. Wait 10 minutes.', code: 429 };
+  const num = String(b.number || '').replace(/\s/g, ''), exp = String(b.exp || '').trim(), cvv = String(b.cvv || '').trim();
+  const owner = Object.keys(CARDS()).find(k => CARDS()[k].num === num), c = owner && CARDS()[owner];
+  if (!c || c.exp !== exp || !same(pinHash(cvv, c.salt), c.cvvH)) return { err: 'Card details are not correct', code: 400 };
+  const [mm, yy] = c.exp.split('/').map(Number); if (new Date(2000 + yy, mm, 1) < new Date()) return { err: 'This card has expired', code: 400 };
+  return { owner, card: c };
+}
+const pays = {}; // paymentId -> pending payment waiting for the OTP
+setInterval(() => { const n = Date.now(); Object.keys(pays).forEach(k => { if (pays[k].exp < n) delete pays[k]; }); }, 60e3);
+function payTarget(buyer, to_) { // what is being bought
+  const m = /^(shop|user):(.{1,60})$/.exec(String(to_ || '')); if (!m) return { err: 'Nothing to pay for' };
+  if (m[1] === 'shop') { if (!hasOwn(SHOP, m[2])) return { err: 'That item does not exist' }; if (prof(buyer).own.includes(m[2])) return { err: 'You already own that' }; return { kind: 'shop', id: m[2], amount: SHOP[m[2]].price, label: SHOP[m[2]].icon + ' ' + SHOP[m[2]].name }; }
+  if (!db.users.includes(m[2])) return { err: 'That user does not exist' }; return { kind: 'user', id: m[2], label: 'Pay ' + m[2] };
+}
+app.post('/api/card/pay-start', walletAuth, WJ, (req, res) => {
+  const b = req.body || {}, buyer = req.wu, t = payTarget(buyer, b.to);
+  if (t.err) return res.status(400).json({ error: t.err });
+  const amount = t.kind === 'shop' ? t.amount : intIn(b.amount, 1, 100000);
+  if (!amount) return res.status(400).json({ error: 'Enter an amount from 1 to 100,000 coins' });
+  const r = cardPayOk(buyer, clientIp(req), b); if (r.err) return res.status(r.code).json({ error: r.err });
+  if (!isReal(r.owner) && prof(r.owner).coins < amount) return res.status(400).json({ error: 'Not enough balance on this card. The owner can take a loan first.' });
+  const otp = String(crypto.randomInt(0, 1e6)).padStart(6, '0'), id = crypto.randomBytes(8).toString('hex');
+  pays[id] = { id, owner: r.owner, buyer, amount, t, otpH: sha('otp:' + id + otp), tries: 0, exp: Date.now() + 300e3, otp };
+  const msg = { id, otp, amount, merchant: t.label, by: buyer, last4: r.card.num.slice(-4) };
+  to(r.owner, 'card_otp', msg); to(r.owner, 'toast', '🔐 HP Bank OTP: ' + otp + ' for ' + amount + ' coins (' + t.label + '). Never share it unless it was you.');
+  sendPush(r.owner, { type: 'msg', from: 'HP Bank', title: '🔐 HP Bank OTP ' + otp, body: amount + ' coins · ' + t.label + ' · by ' + buyer });
+  res.json({ ok: true, id, amount, label: t.label, ownerHint: r.owner[0] + '***', expiresInSec: 300 });
+});
+app.post('/api/card/pay-confirm', walletAuth, WJ, (req, res) => {
+  const b = req.body || {}, p = pays[String(b.id)];
+  if (!p || p.buyer !== req.wu || p.exp < Date.now()) return res.status(400).json({ error: 'This payment expired. Start again.' });
+  if (!same(sha('otp:' + p.id + String(b.otp || '').trim()), p.otpH)) { if (++p.tries >= 3) { delete pays[p.id]; return res.status(400).json({ error: 'Wrong OTP 3 times. Payment cancelled.' }); } return res.status(400).json({ error: 'Wrong OTP (' + (3 - p.tries) + ' tries left)' }); }
+  delete pays[p.id];
+  const t = payTarget(p.buyer, p.t.kind + ':' + p.t.id); if (t.err) return res.status(400).json({ error: t.err });
+  if (!spendCoins(p.owner, p.amount)) return res.status(400).json({ error: 'Not enough balance on this card' });
+  if (p.t.kind === 'shop') { const it = SHOP[p.t.id], bp = prof(p.buyer); bp.own.push(p.t.id); bp[it.cat] = p.t.id; to(p.buyer, 'shop_state', { coins: bp.coins, own: bp.own, rank: bp.rank, color: bp.color, badge: bp.badge, items: SHOP }); }
+  else { prof(p.t.id).coins += p.amount; pushCoins(p.t.id, p.amount); to(p.t.id, 'toast', '💳 ' + p.buyer + ' paid you ' + p.amount + ' coins'); }
+  const c = CARDS()[p.owner]; (c.tx = c.tx || []).push({ t: Date.now(), amount: -p.amount, what: p.t.label, by: p.buyer }); if (c.tx.length > 40) c.tx.shift();
+  pushCoins(p.owner); to(p.owner, 'toast', '💳 ' + p.amount + ' coins paid: ' + p.t.label); res.json({ ok: true, label: p.t.label, amount: p.amount });
+});
+app.get('/api/card/otps', walletAuth, (req, res) => res.json({ items: Object.values(pays).filter(p => p.owner === req.wu && p.exp > Date.now()).map(p => ({ id: p.id, otp: p.otp, amount: p.amount, merchant: p.t.label, by: p.buyer, secLeft: Math.round((p.exp - Date.now()) / 1000) })) }));
+app.post('/api/card/loan', walletAuth, WJ, (req, res) => { // borrow coins now, pay back amount + 10%
+  const n = req.wu, c = CARDS()[n]; if (!c) return res.status(400).json({ error: 'Make your card first' });
+  if (wLimited('pin:' + n, 5, 600e3)) return res.status(429).json({ error: 'Too many wrong PINs. Wait 10 minutes.' });
+  if (!same(pinHash(String((req.body || {}).pin || ''), c.salt), c.pinH)) return res.status(403).json({ error: 'Wrong PIN' });
+  const amt = intIn((req.body || {}).amount, 1, LOAN_LIMIT), owe = amt ? Math.ceil(amt * (1 + LOAN_FEE)) : 0;
+  if (!amt) return res.status(400).json({ error: 'Enter 1 to ' + LOAN_LIMIT + ' coins' });
+  if ((c.owed || 0) + owe > Math.ceil(LOAN_LIMIT * (1 + LOAN_FEE))) return res.status(400).json({ error: 'Loan limit reached. Pay back some first.' });
+  c.owed = (c.owed || 0) + owe; prof(n).coins += amt; (c.tx = c.tx || []).push({ t: Date.now(), amount: amt, what: 'Loan (+' + (owe - amt) + ' fee)', by: n }); pushCoins(n, amt);
+  res.json({ ok: true, ...cardView(n, c), coins: prof(n).coins });
+});
+app.post('/api/card/repay', walletAuth, WJ, (req, res) => {
+  const n = req.wu, c = CARDS()[n]; if (!c || !c.owed) return res.status(400).json({ error: 'You have no loan' });
+  const amt = Math.min(c.owed, intIn((req.body || {}).amount, 1, 1e9) || c.owed);
+  if (!spendCoins(n, amt)) return res.status(400).json({ error: 'You do not have enough coins' });
+  c.owed -= amt; (c.tx = c.tx || []).push({ t: Date.now(), amount: -amt, what: 'Loan payback', by: n }); pushCoins(n); res.json({ ok: true, ...cardView(n, c), coins: prof(n).coins });
+});
+// ==== WALLET END ====
 
 app.get('/avatar/:name', (req, res) => {
   const n = findUser(req.params.name), a = n && hasOwn(db.profiles, n) && db.profiles[n].avatar;

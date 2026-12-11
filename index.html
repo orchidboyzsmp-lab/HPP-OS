@@ -368,6 +368,7 @@ html,body{overflow:hidden;overscroll-behavior:none}
     <button class="nav more" onclick="openModal('recModal')">🎬<span>Recorder</span></button>
     <button class="nav more" onclick="openBrowser()">🌐<span>Browser</span></button>
     <button class="nav more" onclick="openBooks()">📚<span>Books</span></button>
+    <button class="nav more" onclick="openWallet()">💰<span>Wallet</span></button>
     <button class="nav more" onclick="openModal('localMusicApp')">🎵<span>Music</span></button>
     <button class="nav more" onclick="openCamera()">📷<span>Camera</span></button>
   </nav>
@@ -399,6 +400,7 @@ html,body{overflow:hidden;overscroll-behavior:none}
       <div class="tile-app" onclick="openModal('recModal')"><i>🎬</i>Recorder</div>
       <div class="tile-app" onclick="openBrowser()"><i>🌐</i>Browser</div>
       <div class="tile-app" onclick="openBooks()"><i>📚</i>Books</div>
+      <div class="tile-app" onclick="openWallet()"><i>💰</i>Wallet</div>
       <div class="tile-app" onclick="openModal('localMusicApp')"><i>🎵</i>Local MP3</div>
       <div class="tile-app" onclick="openCamera()"><i>📷</i>Camera</div>
       <div class="tile-app" id="adminTile" style="display:none" onclick="openAdmin()"><i>🛡️</i>Admin</div>
@@ -643,6 +645,7 @@ html,body{overflow:hidden;overscroll-behavior:none}
 <div id="booksApp" class="modal">
   <div class="modal-header"><h3>📚 Books (PDF reader)</h3><button class="close-btn" onclick="closeModal('booksApp')">X</button></div>
   <div class="modal-body" style="display:flex;flex-direction:column;padding:8px">
+    <input type="file" id="bkUp" accept="application/pdf,.pdf" multiple style="display:none" onchange="bookUpload(this)"/>
     <div id="bkList" style="overflow-y:auto"></div>
     <div id="bkReader" style="display:none;flex-direction:column;min-height:0;flex:1">
       <div style="display:flex;gap:6px;align-items:center;margin-bottom:6px;flex-wrap:wrap">
@@ -651,10 +654,70 @@ html,body{overflow:hidden;overscroll-behavior:none}
         <input type="number" id="bkPage" min="1" value="1" style="width:64px" onchange="bookGo(+this.value)"/>
         <span id="bkTotal" style="font-size:12px;color:#aaa"></span>
         <button class="btn sm gray" onclick="bookGo(BK.n+1)">▶</button>
-        <button class="btn sm" onclick="bookSave()">💾 Save page as image</button>
+        <button class="btn sm" onclick="bookSave()">💾 This page</button>
+        <button class="btn sm green" id="bkZip" onclick="bookZip()">⬇ All pages in order (ZIP)</button>
       </div>
       <div id="bkMsg" style="font-size:12px;color:#aaa;margin-bottom:4px"></div>
       <div style="flex:1;min-height:0;overflow:auto;text-align:center"><img id="bkImg" alt="" style="max-width:100%;background:#fff;border-radius:6px"/></div>
+    </div>
+  </div>
+</div>
+
+<!-- Wallet: coin vouchers + HP Bank card -->
+<div id="walletApp" class="modal">
+  <div class="modal-header"><h3>💰 Wallet</h3><button class="close-btn" onclick="closeModal('walletApp')">X</button></div>
+  <div class="modal-body">
+    <div style="display:flex;gap:6px;margin-bottom:10px">
+      <button class="btn sm" id="wtV" onclick="walTab('v')">🎟️ Coin vouchers</button>
+      <button class="btn sm gray" id="wtC" onclick="walTab('c')">💳 HP Bank card</button>
+    </div>
+    <div id="walV">
+      <div style="font-weight:700;margin-bottom:4px">Make a coin voucher</div>
+      <div style="font-size:12px;color:#aaa;margin-bottom:6px">The coins leave your balance now and go into a code. Whoever types the code gets them. Any number you have.</div>
+      <div style="display:flex;gap:6px;margin-bottom:8px"><input type="number" id="wvAmt" min="1" placeholder="How many coins? e.g. 10" style="flex:1"/><button class="btn" onclick="vMake()">Make</button></div>
+      <div id="wvOut" style="display:none;margin-bottom:12px">
+        <img id="wvImg" alt="" style="width:100%;max-width:420px;border-radius:8px;display:block"/>
+        <div style="font-size:12px;color:#f5c518;margin:6px 0">⚠️ Save or print it NOW. For safety the code is only shown this one time. <b id="wvCode"></b></div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+          <button class="btn sm green" onclick="vDownload()">⬇ Download JPG</button>
+          <select id="wvSize" style="padding:5px"><option value="50x30">Print small 50×30 mm (best)</option><option value="75x45">Medium 75×45 mm</option><option value="100x60">Large 100×60 mm</option></select>
+          <button class="btn sm" onclick="vPrint()">🖨️ Print</button>
+        </div>
+      </div>
+      <div style="font-weight:700;margin:12px 0 4px">Use a code</div>
+      <div style="display:flex;gap:6px;margin-bottom:6px"><input id="wvCode2" placeholder="HPC-XXXX-XXXX-XXXX" autocapitalize="characters" style="flex:1"/><button class="btn" onclick="vRedeem()">Redeem</button></div>
+      <div id="wvRed" style="text-align:center;margin-bottom:10px"></div>
+      <div style="font-weight:700;margin:12px 0 4px">My vouchers</div>
+      <div id="wvList" style="font-size:13px"></div>
+    </div>
+    <div id="walC" style="display:none">
+      <div id="wcNone" style="display:none">
+        <div style="font-size:13px;margin-bottom:6px">Make your free <b>HP Bank</b> card. It spends your coins. Pick a 4-digit PIN (needed for loans).</div>
+        <div style="display:flex;gap:6px"><input type="password" id="wcPin" inputmode="numeric" maxlength="4" placeholder="4-digit PIN" style="flex:1"/><button class="btn" onclick="cMake()">Make my card</button></div>
+      </div>
+      <div id="wcHas" style="display:none">
+        <img id="wcImg" alt="" style="width:100%;max-width:420px;border-radius:14px;display:block"/>
+        <div id="wcInfo" style="font-size:13px;margin:8px 0"></div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:4px">
+          <button class="btn sm green" onclick="cDownload('front')">⬇ Front JPG</button>
+          <button class="btn sm green" onclick="cDownload('back')">⬇ Back JPG</button>
+          <button class="btn sm" onclick="cPrint()">🖨️ Print card (85.6×54 mm)</button>
+        </div>
+        <div style="font-size:11px;color:#aaa;margin-bottom:10px">85.6 × 54 mm is the size of a real bank card, so it fits a wallet. Print at 100% (no "fit to page") on thick paper.</div>
+        <div id="wcOtp" style="margin-bottom:10px"></div>
+        <div style="font-weight:700;margin-bottom:4px">💳 Pay with a card</div>
+        <div style="font-size:12px;color:#aaa;margin-bottom:4px">Type any HP Bank card. The OTP goes to the person who OWNS the card.</div>
+        <input id="wpNum" inputmode="numeric" placeholder="Card number" style="width:100%;margin-bottom:4px"/>
+        <div style="display:flex;gap:6px;margin-bottom:4px"><input id="wpExp" placeholder="MM/YY" style="flex:1"/><input id="wpCvv" inputmode="numeric" maxlength="3" placeholder="CVV" style="flex:1"/></div>
+        <div style="display:flex;gap:6px;margin-bottom:4px"><select id="wpKind" onchange="pKind()" style="padding:6px"><option value="user">Send coins to a user</option><option value="shop">Buy a Shop item</option></select><input id="wpUser" placeholder="Username" style="flex:1"/><select id="wpShop" style="display:none;flex:1;padding:6px"></select><input id="wpAmt" type="number" min="1" placeholder="Coins" style="width:90px"/></div>
+        <button class="btn" onclick="pStart()">Get OTP</button>
+        <div id="wpStep2" style="display:none;margin-top:8px"><div id="wpMsg" style="font-size:12px;color:#aaa;margin-bottom:4px"></div><div style="display:flex;gap:6px"><input id="wpOtp" inputmode="numeric" maxlength="6" placeholder="6-digit OTP" style="flex:1"/><button class="btn green" onclick="pConfirm()">Pay</button></div></div>
+        <div style="font-weight:700;margin:14px 0 4px">🏦 Loan</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap"><input id="wlAmt" type="number" min="1" placeholder="Coins to borrow" style="flex:1"/><input id="wlPin" type="password" inputmode="numeric" maxlength="4" placeholder="PIN" style="width:80px"/><button class="btn sm" onclick="lLoan()">Take loan</button><button class="btn sm gray" onclick="lRepay()">Pay back</button></div>
+        <div style="font-size:11px;color:#aaa;margin-top:3px">You pay back the amount + 10%. Up to 500 coins.</div>
+        <div style="font-weight:700;margin:14px 0 4px">Recent</div><div id="wcTx" style="font-size:12px"></div>
+        <button class="btn sm gray" style="margin-top:10px" onclick="cReplace()">Lost your card? Make a new one</button>
+      </div>
     </div>
   </div>
 </div>
@@ -2533,14 +2596,17 @@ function ytEmbed(u){
 function isExt(u){ try{ return !isSearch(u) && !ytEmbed(u) && PRIVATE.test(new URL(u).hostname); }catch(e){ return false; } }
 function openBrowser(){ openModal('browserModal'); if(!BR.tabs.length) newTab(false); else brRender(); }
 // ---- Books: any PDF in your Drive (or shared) shown page by page; the server turns each page into an image ----
-const BK={f:null,n:1,total:0};
+const BK={f:null,n:1,total:0,up:true};
 const bkTok=()=>encodeURIComponent(localStorage.getItem('token')||'');
 function openBooks(){ openModal('booksApp'); booksList(); }
 function booksList(){
   BK.f=null; $('bkReader').style.display='none'; const L=$('bkList'); L.style.display='block';
-  const arr=Object.values(FILES).filter(f=>f.disk&&(/pdf/i.test(f.type||'')||/\.pdf$/i.test(f.name||'')));
-  L.innerHTML=arr.length?arr.map(f=>'<div class="tile-app" style="display:flex;gap:8px;align-items:center;padding:10px;margin-bottom:6px;cursor:pointer" onclick="bookOpen(\''+esc(f.id)+'\')"><i>📕</i><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis">'+esc(f.name)+'</span><small>'+fmtSize(f.size||0)+'</small></div>').join(''):'<p style="color:#aaa">No PDF files yet. Upload one in Drive (☁️), then open it here.</p>';
+  const arr=Object.values(FILES).filter(f=>f.disk&&(/pdf/i.test(f.type||'')||/\.pdf$/i.test(f.name||''))).sort((a,b)=>(b.t||0)-(a.t||0));
+  L.innerHTML='<div style="display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap"><button class="btn green" style="flex:1" onclick="BK.up=true;$(\'bkUp\').click()">🌍 Upload a book for everyone</button><button class="btn" style="flex:1" onclick="BK.up=false;$(\'bkUp\').click()">🔒 Upload to my books</button></div>'
+   +(arr.length?arr.map(f=>'<div class="tile-app" style="display:flex;gap:8px;align-items:center;padding:10px;margin-bottom:6px;cursor:pointer" onclick="bookOpen(\''+esc(f.id)+'\')"><i>📕</i><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis">'+esc(f.name)+'</span><small>'+(f.scope==='shared'?'🌍 ':'🔒 ')+fmtSize(f.size||0)+'</small></div>').join(''):'<p style="color:#aaa">No books yet. Upload a PDF above and it opens here, page by page.</p>');
 }
+async function bookUpload(inp){ const n=inp.files.length; if(!n) return; await uploadToDrive(inp,BK.up); setTimeout(()=>{ if(!BK.f) booksList(); },800); }
+socket.on('new_cloud_file',()=>{ if($('booksApp').style.display==='flex'&&!BK.f) setTimeout(booksList,400); });
 async function bookOpen(id){
   const f=FILES[id]; if(!f) return; BK.f=f; BK.n=1; BK.total=0;
   $('bkList').style.display='none'; $('bkReader').style.display='flex'; $('bkMsg').textContent='Opening…'; $('bkImg').removeAttribute('src');
@@ -2554,6 +2620,117 @@ function bookGo(n){
   if(n<BK.total) new Image().src=bkUrl(n+1); // warm the next page
 }
 function bookSave(){ if(!BK.f) return; const a=document.createElement('a'); a.href=bkUrl(BK.n,true); a.click(); }
+function saveBlob(b,name){ const a=document.createElement('a'); a.href=URL.createObjectURL(b); a.download=name; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },4000); }
+// ---- Wallet: coin vouchers + HP Bank card (IN-APP coins only, no real money) ----
+const WAL={unit:'coin',cvv:'',card:null,voucher:null,tab:'v',pay:null};
+async function wApi(p,body){ const r=await fetch(p,{method:body===undefined?'GET':'POST',headers:{'x-token':localStorage.getItem('token')||'','Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)}); const j=await r.json().catch(()=>({})); if(!r.ok) throw new Error(j.error||'Something went wrong'); return j; }
+const wNum=n=>Number(n).toLocaleString('en-IN');
+const wUnit=n=>WAL.unit+(n==1?'':'s');
+function openWallet(){ openModal('walletApp'); walTab(WAL.tab); }
+function walTab(t){ WAL.tab=t; $('walV').style.display=t==='v'?'block':'none'; $('walC').style.display=t==='c'?'block':'none'; $('wtV').className='btn sm'+(t==='v'?'':' gray'); $('wtC').className='btn sm'+(t==='c'?'':' gray'); if(t==='v') vList(); else cLoad(); }
+function dlUrl(url,name){ const a=document.createElement('a'); a.href=url; a.download=name; document.body.appendChild(a); a.click(); a.remove(); }
+function printImages(urls,size){ // hidden page with the pictures at an exact size in millimetres, then the phone/laptop print dialog
+  const [w,h]=size.split('x'), f=document.createElement('iframe'); f.style.cssText='position:fixed;right:0;bottom:0;width:0;height:0;border:0'; document.body.appendChild(f);
+  const d=f.contentWindow.document; d.open(); d.write('<!doctype html><html><head><title>Print</title><style>@page{margin:8mm}body{margin:0;display:flex;flex-wrap:wrap;gap:5mm}img{width:'+w+'mm;height:'+h+'mm;outline:.25mm dashed #888;display:block}</style></head><body>'+urls.map(u=>'<img src="'+u+'">').join('')+'</body></html>'); d.close();
+  setTimeout(()=>{ try{ f.contentWindow.focus(); f.contentWindow.print(); }catch(e){ toast('Printing is not available here. Download the JPG and print it.'); } setTimeout(()=>f.remove(),60000); },700);
+}
+function drawCoin(x,cx,cy,r,text,unit){
+  const g=x.createRadialGradient(cx-r*.3,cy-r*.3,r*.1,cx,cy,r); g.addColorStop(0,'#fff3a0'); g.addColorStop(.6,'#f5c518'); g.addColorStop(1,'#b8860b');
+  x.beginPath(); x.arc(cx,cy,r,0,7); x.fillStyle=g; x.fill(); x.lineWidth=r*.07; x.strokeStyle='#8a6508'; x.stroke();
+  x.beginPath(); x.arc(cx,cy,r*.82,0,7); x.lineWidth=r*.03; x.stroke();
+  const t=String(text), fs=r*(t.length<=2?1.0:t.length<=4?.75:t.length<=6?.52:.38); x.fillStyle='#6b4a00'; x.textAlign='center'; x.textBaseline='middle'; x.font='bold '+fs+'px Arial'; x.fillText(t,cx,cy-r*.08);
+  x.font='bold '+(r*.19)+'px Arial'; x.fillText(String(unit||'coin').toUpperCase(),cx,cy+r*.58);
+}
+function voucherCanvas(code,amount,by){ // 1200x720 (5:3)
+  const c=document.createElement('canvas'); c.width=1200; c.height=720; const x=c.getContext('2d');
+  const g=x.createLinearGradient(0,0,1200,720); g.addColorStop(0,'#1b1530'); g.addColorStop(1,'#3a1f5c'); x.fillStyle=g; x.fillRect(0,0,1200,720);
+  x.strokeStyle='#f5c518'; x.lineWidth=6; x.setLineDash([22,14]); x.strokeRect(24,24,1152,672); x.setLineDash([]);
+  drawCoin(x,260,360,190,wNum(amount),WAL.unit);
+  x.textBaseline='alphabetic'; x.textAlign='left'; x.fillStyle='#f5c518'; x.font='bold 46px Arial'; x.fillText('HP OS COIN VOUCHER',500,130);
+  x.fillStyle='#fff'; x.font='bold 100px Arial'; x.fillText(wNum(amount)+' '+wUnit(amount).toUpperCase(),500,280);
+  x.fillStyle='rgba(255,255,255,.14)'; x.fillRect(500,330,660,110); x.fillStyle='#fff'; x.font='bold 62px "Courier New",monospace'; x.fillText(code,522,405);
+  x.fillStyle='#cfc6e8'; x.font='32px Arial'; x.fillText('HP OS > Wallet > Use a code. Type this code.',500,510); x.fillText('Works one time. Whoever has it gets the coins.',500,560); x.font='26px Arial'; x.fillText('Made by '+by+'  ·  '+new Date().toLocaleDateString(),500,640);
+  return c;
+}
+async function vMake(){
+  const a=parseInt($('wvAmt').value,10); if(!(a>=1)) return toast('Type how many coins (a whole number)');
+  try{ const j=await wApi('/api/coins/voucher',{amount:a}); WAL.unit=j.unit||'coin'; WAL.voucher={url:voucherCanvas(j.code,j.amount,me).toDataURL('image/jpeg',.92),code:j.code,amount:j.amount};
+    $('wvOut').style.display='block'; $('wvImg').src=WAL.voucher.url; $('wvCode').textContent=j.code; $('wvAmt').value=''; vList(); toast('🎟️ Voucher made. Save the picture now!'); }
+  catch(e){ toast('⚠️ '+e.message); }
+}
+function vDownload(){ if(WAL.voucher) dlUrl(WAL.voucher.url,'coin-voucher-'+WAL.voucher.amount+'.jpg'); }
+function vPrint(){ if(WAL.voucher) printImages([WAL.voucher.url],$('wvSize').value); }
+async function vRedeem(){
+  const code=$('wvCode2').value.trim(); if(!code) return toast('Type the code first');
+  try{ const j=await wApi('/api/coins/redeem',{code}); WAL.unit=j.unit||WAL.unit; const c=document.createElement('canvas'); c.width=c.height=360; drawCoin(c.getContext('2d'),180,180,165,wNum(j.amount),j.unit);
+    $('wvRed').innerHTML='<img src="'+c.toDataURL()+'" style="width:170px"><div style="font-weight:700;margin-top:4px">+'+wNum(j.amount)+' '+esc(wUnit(j.amount))+' added to your coins!</div>'; $('wvCode2').value=''; vList(); }
+  catch(e){ $('wvRed').textContent='⚠️ '+e.message; }
+}
+async function vList(){
+  try{ const j=await wApi('/api/coins/vouchers'); WAL.unit=j.unit||WAL.unit;
+    $('wvList').innerHTML=j.items.length?j.items.map(v=>'<div style="display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid #ffffff18"><span style="flex:1">🪙 '+wNum(v.amount)+' · code ends <b>'+esc(v.last4)+'</b></span>'+(v.redeemedBy?'<small>✅ used by '+esc(v.redeemedBy)+'</small>':'<small>unused</small><button class="btn sm gray" onclick="vCancel(\''+esc(v.id)+'\')">Cancel + refund</button>')+'</div>').join(''):'<span style="color:#aaa">None yet.</span>'; }
+  catch(e){ $('wvList').textContent='⚠️ '+e.message; }
+}
+async function vCancel(id){ if(!confirm('Cancel this voucher and get the coins back? The code stops working.')) return; try{ const j=await wApi('/api/coins/voucher-cancel',{id}); toast('↩️ '+wNum(j.refunded)+' coins refunded'); vList(); }catch(e){ toast('⚠️ '+e.message); } }
+// ---- HP Bank card ----
+function cardCanvas(side){ // 1011x638 px = 85.6x54 mm at 300 dpi (real bank-card size)
+  const c=document.createElement('canvas'); c.width=1011; c.height=638; const x=c.getContext('2d'), k=WAL.card||{};
+  if(side==='front'){
+    const g=x.createLinearGradient(0,0,1011,638); g.addColorStop(0,'#2a0a14'); g.addColorStop(.55,'#0e0e12'); g.addColorStop(1,'#3a0f1e'); x.fillStyle=g; x.fillRect(0,0,1011,638);
+    x.textBaseline='alphabetic'; x.textAlign='left'; x.fillStyle='#f5c518'; x.font='bold 54px Arial'; x.fillText('HP BANK',60,100); x.fillStyle='#bbb'; x.font='24px Arial'; x.textAlign='right'; x.fillText('VIRTUAL · IN-APP COINS ONLY',951,96);
+    x.fillStyle='#d4af37'; x.beginPath(); x.roundRect?x.roundRect(60,200,120,92,14):x.rect(60,200,120,92); x.fill(); x.strokeStyle='#8a6508'; x.lineWidth=3; x.beginPath(); x.moveTo(60,246); x.lineTo(180,246); x.moveTo(120,200); x.lineTo(120,292); x.stroke();
+    x.textAlign='left'; x.fillStyle='#fff'; x.font='bold 66px "Courier New",monospace'; x.fillText(String(k.number||'').replace(/(\d{4})(?=\d)/g,'$1 '),60,420);
+    x.fillStyle='#aaa'; x.font='22px Arial'; x.fillText('VALID THRU',60,500); x.fillStyle='#fff'; x.font='bold 36px "Courier New",monospace'; x.fillText(k.exp||'',60,544);
+    x.font='bold 40px Arial'; x.fillText(String(k.name||'').toUpperCase(),60,600);
+  } else {
+    x.fillStyle='#d9d9d9'; x.fillRect(0,0,1011,638); x.fillStyle='#111'; x.fillRect(0,60,1011,120);
+    x.fillStyle='#fff'; x.fillRect(60,230,640,90); x.fillStyle='#222'; x.textAlign='left'; x.textBaseline='alphabetic'; x.font='italic 30px Arial'; x.fillText('Authorised signature',80,284);
+    x.fillStyle='#fff'; x.fillRect(730,230,200,90); x.fillStyle='#000'; x.font='bold 54px "Courier New",monospace'; x.textAlign='center'; x.fillText(WAL.cvv||'•••',830,295); x.textAlign='left'; x.font='22px Arial'; x.fillStyle='#333'; x.fillText('CVV',740,222);
+    x.font='26px Arial'; x.fillStyle='#222'; x.fillText('Spends HP OS coins only. No real money.',60,420); x.fillText('Every payment needs an OTP sent to the card owner.',60,462); x.fillText('Keep your card number and CVV private.',60,504);
+  }
+  return c;
+}
+async function cLoad(){
+  try{ const j=await wApi('/api/card/me'); if(!j.has){ WAL.card=null; $('wcNone').style.display='block'; $('wcHas').style.display='none'; return; } WAL.card=j; cShow(); cOtps(); pKind(); }
+  catch(e){ toast('⚠️ '+e.message); }
+}
+function cShow(){
+  const k=WAL.card; $('wcNone').style.display='none'; $('wcHas').style.display='block'; $('wcImg').src=cardCanvas('front').toDataURL('image/jpeg',.92);
+  $('wcInfo').innerHTML='Balance: <b>🪙 '+wNum(k.coins||0)+'</b>'+(k.loan?' · You owe: <b>'+wNum(k.loan)+'</b>':'')+(WAL.cvv?'<br><span style="color:#f5c518">Your CVV is <b>'+WAL.cvv+'</b>. It is shown only now. It is printed on the back JPG.</span>':'');
+  $('wcTx').innerHTML=(k.tx&&k.tx.length)?k.tx.map(t=>'<div style="padding:3px 0;border-bottom:1px solid #ffffff12">'+(t.amount>0?'➕ ':'➖ ')+wNum(Math.abs(t.amount))+' · '+esc(t.what)+' <small style="color:#888">'+new Date(t.t).toLocaleString()+'</small></div>').join(''):'<span style="color:#aaa">No payments yet.</span>';
+}
+async function cMake(){ const pin=$('wcPin').value; if(!/^\d{4}$/.test(pin)) return toast('Choose a 4-digit PIN'); try{ const j=await wApi('/api/card/create',{pin}); WAL.cvv=j.cvv; $('wcPin').value=''; await cLoad(); toast('💳 Your card is ready. Download it now!'); }catch(e){ toast('⚠️ '+e.message); } }
+async function cReplace(){ const oldPin=prompt('Type your CURRENT 4-digit PIN. The old card number will stop working.'); if(!oldPin) return; const pin=prompt('Choose a NEW 4-digit PIN'); if(!pin) return; try{ const j=await wApi('/api/card/create',{pin,oldPin}); WAL.cvv=j.cvv; await cLoad(); toast('💳 New card made'); }catch(e){ toast('⚠️ '+e.message); } }
+function cDownload(side){ dlUrl(cardCanvas(side).toDataURL('image/jpeg',.92),'hp-bank-card-'+side+'.jpg'); }
+function cPrint(){ printImages([cardCanvas('front').toDataURL('image/jpeg',.92),cardCanvas('back').toDataURL('image/jpeg',.92)],'85.6x54'); }
+async function cOtps(){ try{ const j=await wApi('/api/card/otps'); $('wcOtp').innerHTML=j.items.map(o=>'<div style="background:#3a1f00;border:1px solid #f5c518;border-radius:8px;padding:8px;margin-bottom:6px">🔐 OTP <b style="font-size:22px;letter-spacing:3px">'+esc(o.otp)+'</b><br><small>'+esc(o.by)+' wants to pay '+wNum(o.amount)+' coins ('+esc(o.merchant)+'). Give this code only if it is you or someone you trust. '+o.secLeft+'s left.</small></div>').join(''); }catch(e){} }
+function pKind(){ const shop=$('wpKind').value==='shop'; $('wpUser').style.display=shop?'none':''; $('wpAmt').style.display=shop?'none':''; $('wpShop').style.display=shop?'':'none';
+  if(shop){ $('wpShop').innerHTML=Object.entries(SHOP.items||{}).filter(([id])=>!(SHOP.own||[]).includes(id)).map(([id,it])=>'<option value="'+esc(id)+'">'+esc(it.icon||'')+' '+esc(it.name)+' · '+wNum(it.price)+'</option>').join(''); } }
+async function pStart(){
+  const shop=$('wpKind').value==='shop', body={number:$('wpNum').value.replace(/\s/g,''),exp:$('wpExp').value.trim(),cvv:$('wpCvv').value.trim(),to:shop?'shop:'+$('wpShop').value:'user:'+$('wpUser').value.trim()}; if(!shop) body.amount=parseInt($('wpAmt').value,10);
+  try{ const j=await wApi('/api/card/pay-start',body); WAL.pay=j.id; $('wpStep2').style.display='block'; $('wpMsg').textContent='Pay '+wNum(j.amount)+' coins ('+j.label+'). A 6-digit OTP was sent to the card owner ('+j.ownerHint+'). Ask them for it. It lasts 5 minutes.'; $('wpOtp').value=''; }
+  catch(e){ toast('⚠️ '+e.message); }
+}
+async function pConfirm(){ try{ const j=await wApi('/api/card/pay-confirm',{id:WAL.pay,otp:$('wpOtp').value.trim()}); $('wpStep2').style.display='none'; WAL.pay=null; ['wpNum','wpExp','wpCvv','wpUser','wpAmt'].forEach(i=>$(i).value=''); toast('✅ Paid '+wNum(j.amount)+' coins: '+j.label); cLoad(); }catch(e){ toast('⚠️ '+e.message); } }
+async function lLoan(){ try{ const j=await wApi('/api/card/loan',{amount:parseInt($('wlAmt').value,10),pin:$('wlPin').value}); WAL.card=j; $('wlAmt').value=''; $('wlPin').value=''; cShow(); toast('🏦 Loan added to your coins'); }catch(e){ toast('⚠️ '+e.message); } }
+async function lRepay(){ try{ const j=await wApi('/api/card/repay',{}); WAL.card=j; cShow(); toast('✅ Loan paid back'); }catch(e){ toast('⚠️ '+e.message); } }
+socket.on('card_otp',o=>{ // you are the card owner: someone is paying with your card
+  let b=$('otpPop'); if(!b){ b=document.createElement('div'); b.id='otpPop'; b.style.cssText='position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:99999;background:#2b1a00;color:#fff;border:2px solid #f5c518;border-radius:12px;padding:12px 16px;max-width:92vw;text-align:center;box-shadow:0 6px 24px #000a'; document.body.appendChild(b); }
+  b.innerHTML='🔐 <b>HP Bank OTP</b><div style="font-size:34px;letter-spacing:6px;font-weight:800;margin:4px 0">'+esc(o.otp)+'</div><div style="font-size:12px">'+esc(o.by)+' wants to pay <b>'+wNum(o.amount)+'</b> coins ('+esc(o.merchant)+') with your card ending '+esc(o.last4)+'.<br>Only share this if it is you or someone you trust.</div><button class="btn sm gray" style="margin-top:6px" onclick="this.parentNode.remove()">Close</button>';
+  clearTimeout(b._t); b._t=setTimeout(()=>b.remove(),300000);
+});
+async function bookZip(){ // every page as page_001.jpg, page_002.jpg ... in one ZIP (or one by one if the ZIP tool cannot load)
+  if(!BK.f||!BK.total) return; const btn=$('bkZip'); btn.disabled=true;
+  const base=(BK.f.name||'book').replace(/\.pdf$/i,'').replace(/[^\w\- ]/g,'_').slice(0,40), W=Math.max(3,String(BK.total).length), pad=n=>String(n).padStart(W,'0');
+  let zip=null; try{ if(!window.JSZip) await new Promise((ok,no)=>{ const s=document.createElement('script'); s.src='https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js'; s.onload=ok; s.onerror=no; document.head.appendChild(s); }); zip=new JSZip(); }catch(e){ zip=null; }
+  for(let n=1;n<=BK.total;n++){
+    $('bkMsg').textContent='Converting page '+n+' of '+BK.total+'…';
+    try{ const r=await fetch('/api/book/'+enc(BK.f.id)+'/page/'+n+'?w=1200',{headers:{'x-token':localStorage.getItem('token')||''}}); if(!r.ok) throw 0; const b=await r.blob(), nm=base+'_page_'+pad(n)+'.jpg'; if(zip) zip.file(nm,b); else { saveBlob(b,nm); await new Promise(r=>setTimeout(r,500)); } }
+    catch(e){ $('bkMsg').textContent='⚠️ Page '+n+' failed. Try again.'; btn.disabled=false; return; }
+  }
+  if(zip){ $('bkMsg').textContent='Packing the ZIP…'; saveBlob(await zip.generateAsync({type:'blob'}),base+'_pages.zip'); }
+  $('bkMsg').textContent='✅ Done: '+BK.total+' pages saved in order.'; btn.disabled=false;
+}
 function newTab(incog){ const t={id:++BR.n,incog:!!incog,url:'',stack:[],i:-1}; BR.tabs.push(t); BR.cur=t.id; brRender(); }
 function resolveUrl(q){
   q=q.trim(); if(!q) return null;
