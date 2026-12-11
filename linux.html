@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Linux Terminal</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/css/xterm.css" crossorigin="anonymous">
+<style>
+  html,body{height:100%;margin:0;background:#000;color:#ddd;font:14px system-ui,sans-serif}
+  body{display:flex;flex-direction:column}
+  #bar{display:flex;flex-wrap:wrap;gap:6px;padding:8px;background:#2c001e;align-items:center}
+  #bar input[type=text]{width:140px}
+  input,button{font:inherit;padding:5px 9px;border-radius:6px;border:1px solid #666;background:#222;color:#eee}
+  button{background:#e95420;border:0;cursor:pointer}
+  button:disabled{opacity:.5}
+  #status{flex:1;min-width:150px}
+  #term{flex:1;min-height:0;padding:4px}
+  small{padding:2px 8px;color:#888}
+</style>
+</head>
+<body>
+<div id="bar">
+  <b>🐧 Linux</b>
+  <input id="pkg" type="text" placeholder="package, e.g. cowsay" autocapitalize="off">
+  <button id="install" disabled>Install app</button>
+  <button id="debBtn" disabled>Install .deb file</button>
+  <input id="deb" type="file" accept=".deb" hidden>
+  <button id="reset" disabled>Reset my Linux</button>
+  <span id="status">Starting…</span>
+</div>
+<div id="term"></div>
+<small>Debian Linux in your browser (32-bit). Your files stay on this device, under your account. Powered by CheerpX / WebVM by Leaning Technologies.</small>
+
+<script src="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/lib/xterm.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@xterm/addon-fit@0.10.0/lib/addon-fit.js" crossorigin="anonymous"></script>
+<script type="module">
+const $ = id => document.getElementById(id), say = t => $('status').textContent = t;
+const token = localStorage.getItem('token') || '';
+// if the account changes in another tab, drop this terminal
+addEventListener('storage', e => { if (e.key === 'token' || e.key === null) location.reload(); });
+
+async function api(url) {
+  const r = await fetch(url, { headers: { 'x-token': token } });
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'Server error ' + r.status);
+  return r;
+}
+
+async function main() {
+  if (!token) throw new Error('Log in to the app first, then reopen this page.');
+  if (!crossOriginIsolated) throw new Error('This browser cannot run the Linux terminal.');
+  const me = await (await api('/linux/me')).json();
+
+  // one tab per disk, two writers would damage it
+  const free = await new Promise(ok => navigator.locks.request('linux-' + me.disk, { ifAvailable: true }, lock => { ok(!!lock); return lock ? new Promise(() => {}) : null; }));
+  if (!free) throw new Error('Your Linux is already open in another tab.');
+
+  const term = new Terminal({ convertEol: true, cursorBlink: true, fontSize: 14 });
+  const fit = new FitAddon.FitAddon();
+  term.loadAddon(fit); term.open($('term')); fit.fit();
+
+  say('Loading Linux for ' + me.name + '… (first time is slow)');
+  const CheerpX = await import('https://cxrtnc.leaningtech.com/1.2.8/cx.esm.js');
+  const cloud = await CheerpX.CloudDevice.create('wss://disks.webvm.io/debian_large_20230522_5044875331.ext2');
+  const disk = await CheerpX.IDBDevice.create('linux-' + me.disk);
+  const files = await CheerpX.IDBDevice.create('linux-files-' + me.disk);
+  const data = await CheerpX.DataDevice.create();
+  const cx = await CheerpX.Linux.create({ mounts: [
+    { type: 'ext2', path: '/', dev: await CheerpX.OverlayDevice.create(cloud, disk) },
+    { type: 'dir', path: '/files', dev: files },
+    { type: 'dir', path: '/data', dev: data },
+    { type: 'devs', path: '/dev' },
+    { type: 'proc', path: '/proc' },
+  ] });
+
+  let out = '', waiter = null, busy = false;
+  const dec = new TextDecoder();
+  const send = cx.setCustomConsole(buf => {
+    const b = new Uint8Array(buf); term.write(b);
+    if (!waiter) return;
+    out = (out + dec.decode(b, { stream: true })).slice(-300);
+    const m = out.match(/__HPDONE__ (\d+)/);
+    if (m) { const w = waiter; waiter = null; w.ok(+m[1]); }
+  }, term.cols, term.rows);
+  const type = s => { for (let i = 0; i < s.length; i++) send(s.charCodeAt(i)); };
+  term.onData(s => {
+    if (!busy) return type(s);
+    if (s === '\x03') { type(s); waiter?.no(new Error('Cancelled')); waiter = null; } // only Ctrl+C while installing
+  });
+  // type a command into the visible shell and wait for it to finish
+  const sh = cmd => new Promise((ok, no) => { out = ''; waiter = { ok, no }; type('\x15' + cmd + "; printf '\\n__HP%s__ %d\\n' DONE $?\n"); });
+
+  // apt reads from a small local folder that this page fills (the VM has no internet)
+  const root = { uid: 0, gid: 0, cwd: '/root', env: ['HOME=/root', 'USER=root', 'SHELL=/bin/bash', 'TERM=xterm-256color', 'LANG=C', 'PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin'] };
+  await cx.run('/bin/sh', ['-c', [
+    'mkdir -p /var/local/hprepo /etc/apt/off',
+    'for f in /etc/apt/sources.list.d/*; do [ -e "$f" ] && mv "$f" /etc/apt/off/; done',
+    "echo 'deb [trusted=yes] file:/var/local/hprepo ./' > /etc/apt/sources.list",
+    "echo 'APT::Sandbox::User \"root\";' > /etc/apt/apt.conf.d/99hp",
+  ].join('; ')], root);
+
+  let packages = null; // "name version" -> pool path
+  async function loadList() {
+    if (packages) return;
+    say('Downloading the app list (about a minute)…');
+    const r = await api('/linux/packages.gz');
+    const text = await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).text();
+    const map = new Map();
+    for (const block of text.split('\n\n')) {
+      const f = k => block.match(new RegExp('^' + k + ': (.*)$', 'm'))?.[1];
+      if (f('Package')) map.set(f('Package') + ' ' + f('Version'), f('Filename'));
+    }
+    await data.writeFile('/Packages', text);
+    if (await sh('cp /data/Packages /var/local/hprepo/Packages && apt-get update')) throw new Error('apt update failed');
+    packages = map;
+  }
+
+  async function install(target) {
+    await loadList();
+    say('Working out what is needed…');
+    const code = await sh(`apt-get -s install --no-install-recommends ${target} > /files/sim.txt 2>&1`);
+    const sim = await (await files.readFileAsBlob('/sim.txt')).text();
+    if (code) { term.write(sim); throw new Error('Cannot install (see terminal)'); }
+
+    const paths = [...sim.matchAll(/^Inst (\S+) (?:\[[^\]]*\] )?\((\S+)/gm)]
+      .map(m => packages.get(m[1].split(':')[0] + ' ' + m[2])).filter(Boolean);
+    const script = ['set -e'];
+    for (let i = 0; i < paths.length; i++) {
+      say(`Downloading ${i + 1} of ${paths.length}…`);
+      const path = paths[i].replace(/^\.\//, '');
+      const bytes = new Uint8Array(await (await api('/linux/deb?path=' + encodeURIComponent(path))).arrayBuffer());
+      await data.writeFile(`/d${i}.deb`, bytes);
+      const dest = '/var/local/hprepo/' + path;
+      script.push(`mkdir -p '${dest.slice(0, dest.lastIndexOf('/'))}'`, `cp /data/d${i}.deb '${dest}'`);
+    }
+    await data.writeFile('/place.sh', script.join('\n') + '\n');
+    say('Installing…');
+    const bad = await sh(`sh /data/place.sh && apt-get install -y --no-install-recommends ${target}; r=$?; rm -rf /var/local/hprepo/pool; (exit $r)`);
+    if (bad) throw new Error('Install failed (see terminal)');
+  }
+
+  const buttons = ['install', 'debBtn', 'reset'].map($);
+  async function job(fn) {
+    busy = true; buttons.forEach(b => b.disabled = true);
+    try { await fn(); say('Done ✅'); }
+    catch (e) { say('⚠️ ' + e.message); }
+    busy = false; waiter = null; buttons.forEach(b => b.disabled = false); term.focus();
+  }
+
+  $('install').onclick = () => {
+    const p = $('pkg').value.trim().toLowerCase();
+    if (!/^[a-z0-9][a-z0-9+.-]+$/.test(p)) return say('Type one package name, e.g. cowsay');
+    job(() => install(p));
+  };
+  $('pkg').onkeydown = e => { if (e.key === 'Enter' && !busy) $('install').click(); };
+  $('debBtn').onclick = () => $('deb').click();
+  $('deb').onchange = () => {
+    const f = $('deb').files[0]; $('deb').value = '';
+    if (!f) return;
+    job(async () => {
+      await data.writeFile('/upload.deb', new Uint8Array(await f.arrayBuffer()));
+      if (await sh('cp /data/upload.deb /tmp/upload.deb')) throw new Error('Could not copy the file');
+      await install('/tmp/upload.deb');
+    });
+  };
+  $('reset').onclick = async () => {
+    if (!confirm('Delete all your Linux files and installed apps on this device?')) return;
+    await disk.reset(); await files.reset(); location.reload();
+  };
+
+  buttons.forEach(b => b.disabled = false);
+  say('Ready — ' + me.name); term.focus();
+  for (;;) await cx.run('/bin/bash', ['--login'], root); // restarts after "exit"
+}
+main().catch(e => say('⚠️ ' + e.message));
+</script>
+</body>
+</html>
