@@ -1,7 +1,7 @@
 // ==== LINUX TERMINAL: Linux runs in each user's BROWSER. This server never runs user commands. ====
 const path = require('path'), crypto = require('crypto');
 const { Readable } = require('stream');
-const MIRROR = 'http://deb.debian.org/debian/';
+const MIRROR = 'http://archive.debian.org/debian/';
 // only real Debian package files; no "..", no other hosts
 const DEB = /^pool\/main\/[a-z0-9][a-z0-9+.-]*\/[a-z0-9][a-z0-9+.-]*\/[A-Za-z0-9][A-Za-z0-9+._~:-]*_(i386|all)\.deb$/;
 
@@ -27,7 +27,7 @@ module.exports = function (app, nameOfToken) {
   app.get('/linux/packages.gz', auth, async (req, res) => {
     try {
       if (!index || Date.now() - indexAt > 6 * 3600e3) {
-        const r = await fetch(MIRROR + 'dists/bookworm/main/binary-i386/Packages.gz');
+        const r = await fetch(MIRROR + 'dists/buster/main/binary-i386/Packages.gz');
         if (!r.ok) throw new Error('mirror ' + r.status);
         index = Buffer.from(await r.arrayBuffer()); indexAt = Date.now();
       }
