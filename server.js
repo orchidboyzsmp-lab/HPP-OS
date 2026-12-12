@@ -1044,8 +1044,9 @@ const YT_MAX_SEC = 900;
 app.get('/api/yt/prepare', deviceAuth, async (req, res) => {
   const id = String(req.query.id || ''), mode = req.query.mode === 'video' ? 'video' : 'audio';
   if (!/^[\w-]{11}$/.test(id)) return res.status(400).json({ error: 'Bad id' });
-  const fmt = mode === 'audio' ? (req.query.fmt === 'wav' ? 'wav' : 'mp3') : 'avi', size = req.query.size === '240x320' ? '240x320' : '240x180';
-  const name = id + '_' + mode + (mode === 'video' && size === '240x320' ? 'P' : '') + (fmt === 'wav' ? 'W' : '') + '.' + fmt, out = path.join(YT_DIR, name);
+  const SIZES = { '240x180': '', '240x320': 'P', '160x128': 'L', '128x160': 'R' }, size = hasOwn(SIZES, req.query.size) ? req.query.size : '240x180', fps = clampInt(req.query.fps, 4, 15, 10);
+  const fmt = mode === 'audio' ? (req.query.fmt === 'wav' ? 'wav' : 'mp3') : (req.query.fmt === 'mjpg' ? 'mjpg' : 'avi'); // mjpg = plain JPEG pictures one after another (easiest for the ESP32 to read)
+  const name = id + '_' + mode + (mode === 'video' ? SIZES[size] + (fps !== 10 ? 'F' + fps : '') : '') + (fmt === 'wav' ? 'W' : '') + '.' + fmt, out = path.join(YT_DIR, name);
   const info = () => ({ id, mode, status: 'ready', url: '/api/yt/file/' + name, sizeBytes: fs.statSync(out).size });
   if (fs.existsSync(out)) return res.json(info());
   const job = ytJobs[name];
@@ -1061,7 +1062,7 @@ app.get('/api/yt/prepare', deviceAuth, async (req, res) => {
       if (!src) throw new Error('Video is too long or not available');
       const tmp = out + '.tmp.' + fmt, a = mode === 'audio'
         ? (fmt === 'wav' ? ['-vn', '-ar', '44100', '-ac', '2', '-c:a', 'pcm_s16le'] : ['-vn', '-ar', '44100', '-ac', '1', '-b:a', '64k'])
-        : ['-an', '-vf', 'scale=' + size.replace('x', ':') + ':force_original_aspect_ratio=decrease,pad=' + size.replace('x', ':') + ':(ow-iw)/2:(oh-ih)/2,fps=10', '-c:v', 'mjpeg', '-q:v', '8'];
+        : ['-an', '-vf', 'scale=' + size.replace('x', ':') + ':force_original_aspect_ratio=decrease,pad=' + size.replace('x', ':') + ':(ow-iw)/2:(oh-ih)/2,fps=' + fps, '-c:v', 'mjpeg', '-q:v', '8', ...(fmt === 'mjpg' ? ['-f', 'mjpeg'] : [])];
       await queued(() => run('ffmpeg', ['-y', '-i', path.join(YT_DIR, src), ...a, tmp], 600000));
       fs.renameSync(tmp, out); fs.unlink(path.join(YT_DIR, src), () => {}); j.status = 'done';
     } catch (e) { j.status = 'error'; j.error = String(e.message || 'Failed').slice(0, 200); j.t = Date.now(); fs.readdirSync(YT_DIR).filter(x => x.startsWith(path.basename(raw))).forEach(x => fs.unlink(path.join(YT_DIR, x), () => {})); }
@@ -1069,8 +1070,8 @@ app.get('/api/yt/prepare', deviceAuth, async (req, res) => {
   res.json({ id, mode, status: 'working' });
 });
 app.get('/api/yt/file/:name', deviceAuth, (req, res) => {
-  if (!/^[\w-]{11}_(audio|video)P?W?\.(mp3|wav|avi)$/.test(req.params.name)) return res.status(400).json({ error: 'Bad name' });
-  res.set({ 'Accept-Ranges': 'bytes', 'Content-Type': { mp3: 'audio/mpeg', wav: 'audio/wav', avi: 'video/x-msvideo' }[req.params.name.split('.').pop()] });
+  if (!/^[\w-]{11}_(audio|video)[PLR]?(F\d{1,2})?W?\.(mp3|wav|avi|mjpg)$/.test(req.params.name)) return res.status(400).json({ error: 'Bad name' });
+  res.set({ 'Accept-Ranges': 'bytes', 'Content-Type': { mp3: 'audio/mpeg', wav: 'audio/wav', avi: 'video/x-msvideo', mjpg: 'video/x-motion-jpeg' }[req.params.name.split('.').pop()] });
   res.sendFile(path.join(YT_DIR, req.params.name), { acceptRanges: true }, err => { if (err && !res.headersSent) res.status(404).json({ error: 'Not ready' }); });
 });
 setInterval(() => { // keep the disk tidy: delete converted/cached files not touched for 24 h
@@ -1307,6 +1308,54 @@ app.get('/api/ytx/shorts', ytx(async req => { // embeddable short videos for the
   return { items, next: j.nextPageToken || '' };
 }));
 // ==== YTX END ====
+
+// ==== REMOTE BEGIN: control the HP OS handheld from the website (arrow keys, keyboard, Wi-Fi, Bluetooth, YouTube) ====
+// The handheld asks "anything new?" with a long request (GET /api/device/keys) and gets each button press almost instantly.
+// ONLY the real owner (or the account named in DEVICE_USER) can use the remote. Wi-Fi passwords are kept in memory only, for a few minutes, and are wiped once the handheld has picked them up.
+const rem = { seq: 0, events: [], waiters: [], status: null, seen: 0 };
+const REM_KEYS = ['up', 'down', 'left', 'right', 'ok', 'back', 'home', 'menu', 'play', 'next', 'prev', 'volup', 'voldown', 'mute', 'del', 'enter'];
+const remoteOk = n => !!n && (isReal(n) || (!!process.env.DEVICE_USER && String(n).toLowerCase() === process.env.DEVICE_USER.toLowerCase()));
+const remTtl = e => e.type === 'key' ? 30e3 : e.type === 'wifi' ? 300e3 : 120e3;
+function remPush(ev) { ev.seq = ++rem.seq; ev.t = Date.now(); rem.events.push(ev); if (rem.events.length > 100) rem.events.shift(); rem.waiters.splice(0).forEach(f => f()); return ev.seq; }
+app.get('/api/device/keys', deviceAuth, async (req, res) => { // handheld: GET ?since=N&wait=20   (first time use since=latest to skip old presses)
+  rem.seen = Date.now();
+  if (req.query.since === 'latest') return res.json({ seq: rem.seq, events: [] });
+  const since = clampInt(req.query.since, 0, 1e12, 0), wait = clampInt(req.query.wait, 0, 25, 20);
+  const get = () => rem.events.filter(e => e.seq > since && Date.now() - e.t < remTtl(e));
+  let ev = get();
+  if (!ev.length && wait) {
+    await new Promise(ok => { const t = setTimeout(done, wait * 1000); function done() { clearTimeout(t); const i = rem.waiters.indexOf(done); if (i >= 0) rem.waiters.splice(i, 1); ok(); } rem.waiters.push(done); req.on('close', done); });
+    rem.seen = Date.now(); ev = get();
+  }
+  res.json({ seq: rem.seq, events: ev });
+  ev.forEach(e => { if (e.type === 'wifi') e.pass = ''; }); // the password is wiped as soon as it was handed over
+});
+app.post('/api/device/report', deviceAuth, express.json({ limit: '8kb' }), (req, res) => { // handheld tells the website how it is doing
+  const b = req.body || {}, old = rem.status || {}, ssidOf = x => ({ ssid: shortStr(x && x.ssid, 32), rssi: clampInt(x && x.rssi, -120, 0, 0), sec: !!(x && x.sec) });
+  rem.seen = Date.now();
+  rem.status = {
+    t: Date.now(), screen: shortStr(b.screen, 30), battery: clampInt(b.battery, 0, 100, -1),
+    wifi: b.wifi ? { ssid: shortStr(b.wifi.ssid, 32), rssi: clampInt(b.wifi.rssi, -120, 0, 0), ip: shortStr(b.wifi.ip, 40), ok: !!b.wifi.ok, msg: shortStr(b.wifi.msg, 80), scan: Array.isArray(b.wifi.scan) ? b.wifi.scan.slice(0, 20).map(ssidOf) : ((old.wifi && old.wifi.scan) || []) } : old.wifi || null,
+    bt: b.bt ? { name: shortStr(b.bt.name, 60), ok: !!b.bt.ok, msg: shortStr(b.bt.msg, 80), scan: Array.isArray(b.bt.scan) ? b.bt.scan.slice(0, 20).map(x => shortStr(typeof x === 'string' ? x : x && x.name, 60)) : ((old.bt && old.bt.scan) || []) } : old.bt || null,
+    now: b.now ? { title: shortStr(b.now.title, 80), state: shortStr(b.now.state, 20) } : null
+  };
+  res.json({ ok: true, seq: rem.seq });
+});
+const remAuth = (req, res, next) => walletAuth(req, res, () => !remoteOk(req.wu) ? res.status(403).json({ error: 'Only the owner of the handheld can use the remote' }) : wLimited('rem:' + req.wu, 300, 60000) ? res.status(429).json({ error: 'Slow down a little' }) : next());
+app.get('/api/remote/state', remAuth, (req, res) => res.json({ online: Date.now() - rem.seen < 45000, status: rem.status, seq: rem.seq }));
+app.post('/api/remote/send', remAuth, express.json({ limit: '2kb' }), (req, res) => {
+  const b = req.body || {}, t = String(b.type || ''); let ev = null;
+  if (t === 'key') { if (!REM_KEYS.includes(b.key)) return res.status(400).json({ error: 'Unknown key' }); ev = { type: 'key', key: b.key }; }
+  else if (t === 'text') { const x = String(b.text || '').replace(/[\u0000-\u001f]/g, '').slice(0, 100); if (!x) return res.status(400).json({ error: 'Type something first' }); ev = { type: 'text', text: x }; }
+  else if (t === 'wifi') { const ssid = String(b.ssid || '').trim(), pass = String(b.pass || ''); if (!ssid || Buffer.byteLength(ssid) > 32) return res.status(400).json({ error: 'The network name must be 1 to 32 characters' }); if (pass && (pass.length < 8 || pass.length > 63)) return res.status(400).json({ error: 'A Wi-Fi password is 8 to 63 characters (leave it empty for an open network)' }); ev = { type: 'wifi', ssid, pass }; }
+  else if (t === 'wifiscan') ev = { type: 'wifiscan' };
+  else if (t === 'bt') { const a = ['scan', 'connect', 'disconnect'].includes(b.action) ? b.action : ''; if (!a) return res.status(400).json({ error: 'Unknown Bluetooth action' }); const nm = shortStr(b.name, 60); if (a === 'connect' && !nm) return res.status(400).json({ error: 'Choose a speaker' }); ev = { type: 'bt', action: a, name: nm }; }
+  else if (t === 'yt') { const id = String(b.id || ''); if (!/^[\w-]{11}$/.test(id)) return res.status(400).json({ error: 'Bad video id' }); ev = { type: 'yt', id, mode: b.mode === 'video' ? 'video' : 'audio', title: shortStr(b.title, 80) }; }
+  else if (t === 'stop') ev = { type: 'stop' };
+  else return res.status(400).json({ error: 'Unknown command' });
+  remPush(ev); res.json({ ok: true, online: Date.now() - rem.seen < 45000 });
+});
+// ==== REMOTE END ====
 
 app.get('/avatar/:name', (req, res) => {
   const n = findUser(req.params.name), a = n && hasOwn(db.profiles, n) && db.profiles[n].avatar;
