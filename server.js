@@ -645,6 +645,8 @@ io.on('connection', socket => {
     }
   });
 
+  require('./core')(socket, { db, crypto, online, io, ipOf, banFor, isAdmin, isOwner, lastN, dmsFor, filesFor, slimF, directory, social, stats, pMeta, pMsg, pMsgDel, cleanName, badName, getAcc, akey, findUser, hashPw, newSession, nameOfToken, tooMany, addFail, isBlocked, key, uid, to });
+
   // Placeholder for all original socket handlers — your original file already contains them.
   // This merged file preserves your original socket.io logic unchanged.
 });

@@ -4885,37 +4885,60 @@ let first='look'; try{ first=localStorage.getItem('stTab')||'look'; }catch(e){} 
 })();
 </script>
 <script>
-/* Festival greetings. Test any one with ?fest=diwali. Moving-date festivals: add new dates every year. */
+/* Festival greetings. Test with ?fest=diwali. Dates with a year must be updated every year. */
 (function(){
+// key:[greeting, falling items, dates, colour, big flyer, fireworks]
 const F={
- newyear:['Happy New Year! 🎉',['🎉','✨','🎊'],['12-31','01-01']],
- sankranti:['Happy Makar Sankranti! 🪁',['🪁'],['2027-01-15'],1],
- republic:['Happy Republic Day! 🇮🇳',['🇮🇳'],['01-26']],
- shivratri:['Happy Maha Shivratri! 🔱',['🔱','🌿'],['2027-03-06']],
- eid:['Eid Mubarak! 🌙',['🌙','⭐'],['2027-03-10','2027-05-17']],
- holi:['Happy Holi! 🎨',['🔴','🟡','🟢','🟣','🔵'],['2027-03-23']],
- gudi:['Happy Gudi Padwa! 🚩',['🌼','🚩'],['2027-04-07']],
- ramnavami:['Happy Ram Navami! 🏹',['🌸','🏹'],['2027-04-15']],
- freedom:['Happy Independence Day! 🇮🇳',['🇮🇳'],['08-15']],
- rakhi:['Happy Raksha Bandhan! 🎁',['🎁','🌸'],['2027-08-17']],
- janmashtami:['Happy Janmashtami! 🦚',['🦚','🪈'],['2027-08-25']],
- ganesh:['Ganpati Bappa Morya! 🐘',['🌺','🐘'],['2027-09-04']],
- dussehra:['Happy Dussehra! 🏹',['🏹','🌼'],['2027-10-09']],
- diwali:['Happy Diwali! 🪔',['🪔','🎆','✨'],['2027-10-29'],1],
- christmas:['Merry Christmas! 🎅',['❄','❅','❆'],['12-24','12-25','12-26']]
+newyear:['Happy New Year!','🎉 ✨ 🎊',['12-31','01-01'],'#312e81','🥳',1],
+christmas:['Merry Christmas!','❄ ❅ ❆ 🎁',['12-24','12-25','12-26'],'#b3261e','🦌🦌🛷🎅'],
+sankranti:['Happy Sankranti & Pongal!','🪁 🌾',['2027-01-15'],'#0369a1','🪁🪁🪁'],
+republic:['Happy Republic Day!','🇮🇳',['01-26'],'#c2410c','🕊️🇮🇳'],
+lunar:['Happy Lunar New Year!','🏮 🧧 ✨',['2027-02-06'],'#b91c1c','🐐',1],
+carnival:['Happy Carnival!','🎭 🎊 🪅',['2027-02-09'],'#7e22ce','💃🥁'],
+valentine:['Happy Valentine’s Day!','💖 🌹 💌',['02-14'],'#be185d','💘'],
+shivratri:['Happy Maha Shivratri!','🔱 🌿',['2027-03-06'],'#4338ca','🌙🔱'],
+women:['Happy Women’s Day!','🌷 💜',['03-08'],'#7e22ce','🌷'],
+eid:['Eid Mubarak!','🌙 ⭐ 🏮',['2027-03-10','2027-05-17'],'#065f46','🐪🌙'],
+patrick:['Happy St. Patrick’s Day!','☘️ 🍀',['03-17'],'#15803d','🌈'],
+nowruz:['Happy Nowruz!','🌷 🌱',['03-21'],'#0f766e','🐠🌷'],
+holi:['Happy Holi!','🔴 🟡 🟢 🟣 🔵',['2027-03-23'],'#db2777','🔫💦'],
+easter:['Happy Easter!','🥚 🌸 🐣',['2027-03-28'],'#7c3aed','🐇🧺'],
+gudi:['Happy Gudi Padwa!','🌼 🚩',['2027-04-07'],'#c2410c','🚩'],
+songkran:['Happy Songkran!','💧 🌺',['04-13'],'#0369a1','🐘💦'],
+baisakhi:['Happy Baisakhi!','🌾 🌻',['04-14'],'#a16207','🥁'],
+ramnavami:['Happy Ram Navami!','🌸',['2027-04-15'],'#c2410c','🏹'],
+earth:['Happy Earth Day!','🍃 🌱',['04-22'],'#15803d','🌍'],
+vesak:['Happy Buddha Purnima!','🪷 🏮',['2027-05-20'],'#a16207','🪷'],
+freedom:['Happy Independence Day!','🇮🇳 ✨',['08-15'],'#c2410c','🕊️🇮🇳',1],
+rakhi:['Happy Raksha Bandhan!','🎁 🌸',['2027-08-17'],'#be185d','🎀'],
+janmashtami:['Happy Janmashtami!','🦚 🧈',['2027-08-25'],'#1d4ed8','🦚🪈'],
+ganesh:['Ganpati Bappa Morya!','🌺 🌼',['2027-09-04'],'#c2410c','🐘'],
+onam:['Happy Onam!','🌼 🌸 🌺',['2027-09-12'],'#a16207','🛶'],
+midautumn:['Happy Mid-Autumn Festival!','🏮 🥮',['2027-09-15'],'#9a3412','🌕🐇'],
+navratri:['Happy Navratri!','🪔 🌺',['2027-09-30'],'#be123c','💃🕺'],
+dussehra:['Happy Dussehra!','🌼 🔥',['2027-10-09'],'#b45309','🏹'],
+diwali:['Happy Diwali!','🪔 ✨',['2027-10-29'],'#854d0e','🪔🪔🪔',1],
+halloween:['Happy Halloween!','🦇 🍂 🕸️',['10-31'],'#c2410c','🧙‍♀️🎃👻'],
+thanksgiving:['Happy Thanksgiving!','🍁 🍂',['2027-11-25'],'#92400e','🦃'],
+hanukkah:['Happy Hanukkah!','✡️ ✨',['2027-12-27','2027-12-28'],'#1d4ed8','🕎']
 };
 const d=new Date(), p=n=>String(n).padStart(2,'0'), md=p(d.getMonth()+1)+'-'+p(d.getDate()), full=d.getFullYear()+'-'+md;
-const k=new URLSearchParams(location.search).get('fest')||Object.keys(F).find(k=>F[k][2].includes(md)||F[k][2].includes(full));
-const f=F[k]; if(!f) return;
-const s=document.createElement('style');
-s.textContent='.fx{position:fixed;z-index:600;pointer-events:none;color:#fff}.fx.drop{top:-40px;animation:fxd linear infinite}.fx.up{animation-direction:reverse}@keyframes fxd{to{transform:translate(30px,110vh) rotate(360deg)}}#santa{top:12%;left:0;font-size:44px;white-space:nowrap;animation:fxs 14s linear infinite}@keyframes fxs{from{transform:translateX(110vw)}to{transform:translateX(-260px)}}#festBar{position:fixed;z-index:601;top:calc(env(safe-area-inset-top,0px) + 8px);left:50%;transform:translateX(-50%);background:#b3261e;color:#fff;border-radius:24px;padding:8px 8px 8px 18px;font-weight:bold;white-space:nowrap;box-shadow:0 6px 20px #0008}#festBar button{background:none;border:0;color:#fff;font-size:16px;margin-left:8px;cursor:pointer}@media(prefers-reduced-motion:reduce){.fx{display:none}}';
-document.head.append(s);
+const k=new URLSearchParams(location.search).get('fest')||Object.keys(F).find(k=>F[k][2].includes(full)||F[k][2].includes(md));
+if(!Object.hasOwn(F,k)) return;
+const [text,items,,col,fly,fire]=F[k], it=items.split(' ');
+const css=document.createElement('style');
+css.textContent='.fx{position:fixed;z-index:600;pointer-events:none;color:#fff}.drop{top:-40px;animation:fxd linear infinite}@keyframes fxd{to{transform:translate(40px,110vh) rotate(360deg)}}#flyer{top:13%;left:0;font-size:46px;white-space:nowrap;animation:fxs 13s linear infinite}@keyframes fxs{0%{transform:translate(110vw,0)}50%{transform:translate(40vw,30px)}100%{transform:translate(-280px,0)}}.boom{width:6px;height:6px;border-radius:50%;animation:fxb 1.2s ease-out forwards}@keyframes fxb{to{transform:translate(var(--x),var(--y));opacity:0}}#festBar{position:fixed;z-index:601;top:calc(env(safe-area-inset-top,0px) + 8px);left:50%;transform:translateX(-50%);color:#fff;border:2px solid #fde68a;border-radius:24px;padding:8px 8px 8px 18px;font-weight:bold;width:max-content;max-width:92vw;box-shadow:0 0 24px #fde68a88}#festBar button{background:none;border:0;color:#fff;margin-left:8px;cursor:pointer}@media(prefers-reduced-motion:reduce){.fx{display:none}}';
+document.head.append(css);
 const all=[], add=(c,t)=>{ const e=document.createElement('div'); e.className=c; e.textContent=t; document.body.append(e); all.push(e); return e; };
-for(let i=0;i<28;i++){ const e=add('fx drop'+(f[3]&&k==='sankranti'?' up':''),f[1][i%f[1].length]); e.style.left=Math.random()*100+'vw'; e.style.fontSize=12+Math.random()*16+'px'; e.style.animationDuration=6+Math.random()*8+'s'; e.style.animationDelay=-Math.random()*12+'s'; }
-if(k==='christmas') add('fx','🦌🦌🛷🎅').id='santa';
-const b=add('',f[0]); b.id='festBar'; const x=document.createElement('button'); x.textContent='✕'; x.setAttribute('aria-label','Close festival effects'); x.onclick=()=>all.forEach(e=>e.remove()); b.append(x);
+for(let i=0;i<30;i++){ const e=add('fx drop',it[i%it.length]); Object.assign(e.style,{left:Math.random()*100+'vw',fontSize:12+Math.random()*16+'px',animationDuration:6+Math.random()*8+'s',animationDelay:-Math.random()*12+'s'}); }
+add('fx',fly).id='flyer';
+const boom=(x,y)=>{ const c='hsl('+Math.random()*360+' 100% 65%)'; for(let i=0;i<24;i++){ const e=add('fx boom',''), a=i*Math.PI/12; Object.assign(e.style,{left:x+'px',top:y+'px',background:c}); e.style.setProperty('--x',Math.cos(a)*90+'px'); e.style.setProperty('--y',Math.sin(a)*90+'px'); setTimeout(()=>e.remove(),1300); } };
+const timer=fire&&setInterval(()=>{ if(!document.hidden) boom(Math.random()*innerWidth,60+Math.random()*innerHeight/2); },900);
+const b=add('',text); b.id='festBar'; b.style.background=col;
+const x=document.createElement('button'); x.textContent='✕'; x.setAttribute('aria-label','Close festival effects'); x.onclick=()=>{ clearInterval(timer); all.forEach(e=>e.remove()); }; b.append(x);
 })();
 </script>
+
 <script>
 /* Linux opens inside the app. Closing only hides it, so it keeps running. */
 function openLinux(){
