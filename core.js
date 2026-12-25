@@ -54,6 +54,50 @@ module.exports = function (socket, c) {
     socket.emit('toast', 'Password changed');
   });
 
+  // ---- Google sign-in ----
+  socket.on('google_auth', async d => {
+    if (!c.gClient) return socket.emit('auth_error', 'Google sign-in is not set up');
+    try {
+      const p = (await c.gClient.verifyIdToken({ idToken: String(d.credential || ''), audience: process.env.GOOGLE_CLIENT_ID })).getPayload();
+      let a = Object.values(db.accounts).find(x => x.google === p.sub);
+      if (!a) {
+        let base = c.cleanName(p.name); if (c.badName(base)) base = 'user';
+        let name = base, i = 2;
+        while (c.isOwnerName(name) || c.getAcc(c.akey(name)) || c.findUser(name)) name = base.slice(0, 20) + ' ' + i++;
+        a = db.accounts[c.akey(name)] = { name, google: p.sub, created: Date.now() };
+        db.users.push(name);
+      }
+      enter(a.name, c.newSession(a.name), d.clientId);
+    } catch (e) { console.error('Google:', e.message); socket.emit('auth_error', 'Google sign-in failed. Try again.'); }
+  });
+
+  // ---- ranks and admin panel ----
+  const me = () => socket.data.me;
+  const sendAdmin = () => {
+    if (!c.isAdmin(me())) return;
+    socket.emit('admin_data', { owner: c.isOwner(me()), real: c.isReal(me()), bans: db.bans, words: db.badWords, reports: db.reports || [],
+      users: db.users.map(n => ({ name: n, role: c.roleOf(n), real: c.isReal(n), online: !!online[n], ips: [], strikes: (db.strikes[n] || 0).count || 0 })) });
+  };
+  socket.on('admin_data', sendAdmin);
+  const rank = (event, field, allowed) => socket.on(event, d => {
+    const name = c.findUser(d && d.name), a = name && c.getAcc(c.akey(name));
+    if (!me() || !allowed(me()) || !a || c.isReal(name)) return socket.emit('toast', 'Not allowed');
+    if (field !== 'coOwner' && c.isOwner(name)) return socket.emit('toast', 'Not allowed');
+    a[field] = !!d.on; c.pMeta(); c.stats(); sendAdmin();
+    socket.emit('toast', 'Rank updated for ' + name);
+    c.to(name, 'toast', 'Your rank changed. Refresh the page.');
+  });
+  rank('set_owner', 'coOwner', c.isReal);
+  rank('set_admin', 'admin', c.isOwner);
+  rank('set_coadmin', 'coAdmin', c.isOwner);
+  socket.on('admin_ban', d => {
+    const name = c.findUser(d && d.name);
+    if (!name || !c.isAdmin(me()) || c.isReal(name) || name === me()) return;
+    if ((c.isOwner(name) && !c.isReal(me())) || (c.isAdmin(name) && !c.isOwner(me()))) return socket.emit('toast', 'Not allowed');
+    c.banUser(name, [], [], Math.max(0, +d.seconds || 0), String(d.reason || '').slice(0, 200), me()); sendAdmin();
+  });
+  socket.on('admin_unban', id => { if (!c.isAdmin(me())) return; db.bans = db.bans.filter(b => b.id !== id); c.pMeta(); sendAdmin(); });
+
   socket.on('logout', () => {
     const n = socket.data.me;
     if (!n) return;

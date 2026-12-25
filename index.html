@@ -276,21 +276,14 @@ html,body{overflow:hidden;overscroll-behavior:none}
 #lkLinks{display:flex;justify-content:space-between;margin-top:18px}#lkLinks button{background:none;border:0;color:#aaa;font-size:14px;cursor:pointer}
 </style>
 <style>
-/* ---------- fresh look ---------- */
-:root{--bg:#0b0d1a;--pn:#14172b;--bd:#2b3056;--ac:#3b3f73}
-body{background:radial-gradient(900px 600px at 10% -10%,#3b1d6e88,transparent),radial-gradient(800px 600px at 110% 20%,#0e5a7a77,transparent),var(--bg);background-attachment:fixed}
-.btn{border-radius:12px;background:linear-gradient(135deg,#4f46e5,#7c3aed);transition:transform .15s,filter .15s}
-.btn:hover{filter:brightness(1.15)} .btn:active,.tile-app:active{transform:scale(.95)}
-.btn.gray{background:#2a2f52}.btn.green{background:linear-gradient(135deg,#059669,#10b981)}.btn.blue{background:linear-gradient(135deg,#2563eb,#06b6d4)}
-.hero{background:linear-gradient(120deg,#4338ca,#a21caf,#db2777)!important;background-size:200% 200%!important;border-radius:22px!important;padding:18px!important;box-shadow:0 12px 32px #7c3aed55;animation:hue 9s ease infinite alternate}
-@keyframes hue{to{background-position:100% 100%}}
-.tile-app{background:linear-gradient(160deg,#ffffff14,#ffffff05)!important;border:1px solid #ffffff1f!important;border-radius:20px!important;box-shadow:0 6px 18px #0006;transition:transform .15s,border-color .15s}
-.tile-app:hover{transform:translateY(-4px);border-color:#a78bfa!important}
-#side{background:#10132599;backdrop-filter:blur(14px)}
-.nav:focus,.nav:active{color:#c4b5fd}
-.bubble{box-shadow:0 2px 8px #0005}
-.auth-card{border-radius:24px!important;border:1px solid #ffffff22!important;box-shadow:0 20px 60px #7c3aed55}
-@media(prefers-reduced-motion:reduce){.hero{animation:none}}
+/* ---------- clean look ---------- */
+:root{--bg:#0f1115;--pn:#171a21;--bd:#262b36;--ac:#2d3340}
+.btn{border-radius:10px;transition:filter .15s,transform .15s}.btn:hover{filter:brightness(1.15)}.btn:active,.tile-app:active{transform:scale(.96)}
+.btn.blue{background:#3b6ef6}.btn.green{background:#1f9d6b}.btn.gray{background:#2d3340}
+.hero{background:var(--pn)!important;border:1px solid var(--bd)!important;border-radius:16px!important;padding:18px!important}
+.tiles{gap:14px}.tile-app{background:var(--pn)!important;border:1px solid var(--bd)!important;border-radius:16px!important;box-shadow:none;transition:border-color .15s,transform .15s}
+.tile-app:hover{border-color:#3b6ef6!important}
+#side{background:var(--pn)}.auth-card{border-radius:18px!important;border:1px solid var(--bd)!important}
 </style>
 <script>
 function changePass(){
@@ -2325,7 +2318,7 @@ const DRECT=[[0,0,32,1,1],[0,31,32,1,1],[0,0,1,32,1],[31,0,1,32,1],[6,6,1,8,2],[
 const DSPAWN=[[3.5,3.5],[22.5,3.5],[3.5,28.5],[28.5,28.5],[16.5,16.5],[16.5,3.5],[16.5,28.5],[3.5,16.5]];
 const DMAP=(()=>{ const m=Array.from({length:DN},()=>new Uint8Array(DN)); for(const [x,y,w,h,t] of DRECT) for(let i=x;i<x+w;i++) for(let j=y;j<y+h;j++) m[j][i]=t; return m; })();
 const DLVL={easy:{hp:.7,dmg:.6,spd:.8,n:3},medium:{hp:1,dmg:1,spd:1,n:5},hard:{hp:1.3,dmg:1.4,spd:1.25,n:7}};
-const DM={on:false,raf:0,last:0,mode:'solo',lvl:'medium',cv:null,cx:null,lo:null,lx:null,W:320,H:200,x:3.5,y:3.5,a:.8,hp:100,ammo:60,shells:12,w:0,wcd:0,kick:0,flash:0,hurt:0,ents:[],proj:[],picks:[],others:{},parts:[],wave:0,kills:0,scores:{},dead:0,over:0,msg:'',msgT:0,zb:new Float32Array(320),mv:{x:0,y:0},turn:0,fire:false,netT:0,spawnT:0,tex:null,spr:null,players:0,nextWave:0,mouseTurn:0,room:''};
+const DM={on:false,raf:0,last:0,mode:'solo',lvl:'medium',cv:null,cx:null,lo:null,lx:null,W:480,H:300,x:3.5,y:3.5,a:.8,hp:100,ammo:60,shells:12,w:0,wcd:0,kick:0,flash:0,hurt:0,ents:[],proj:[],picks:[],others:{},parts:[],wave:0,kills:0,scores:{},dead:0,over:0,msg:'',msgT:0,zb:new Float32Array(480),mv:{x:0,y:0},turn:0,fire:false,netT:0,spawnT:0,tex:null,spr:null,players:0,nextWave:0,mouseTurn:0,room:''};
 function dBlocked(x,y){ const i=Math.floor(x),j=Math.floor(y); return i<0||j<0||i>=DN||j>=DN||DMAP[j][i]>0; }
 function dCast(px,py,ang){ const dx=Math.cos(ang),dy=Math.sin(ang); let mx=Math.floor(px),my=Math.floor(py); const ddx=Math.abs(1/(dx||1e-9)),ddy=Math.abs(1/(dy||1e-9)); let sx,sy,sdx,sdy;
   if(dx<0){sx=-1;sdx=(px-mx)*ddx;}else{sx=1;sdx=(mx+1-px)*ddx;} if(dy<0){sy=-1;sdy=(py-my)*ddy;}else{sy=1;sdy=(my+1-py)*ddy;}
@@ -2371,7 +2364,7 @@ function dReach(){ if(DM.reach) return DM.reach; const seen=new Uint8Array(DN*DN
 function dFreeCell(minD,fx,fy,maxD){ const R=dReach(); let best=null,bd=-1; for(let t=0;t<150;t++){ const c=R[Math.floor(Math.random()*R.length)],d=minD?Math.hypot(c[0]-fx,c[1]-fy):99; if(d>=(minD||0)&&d<=(maxD||999)) return [c[0]+(Math.random()-.5)*.2,c[1]+(Math.random()-.5)*.2]; if(d>bd){ bd=d; best=c; } } return best?[best[0],best[1]]:[3.5,3.5]; }
 function dmStart(){
   try{ if(document.activeElement&&document.activeElement.blur) document.activeElement.blur(); gcInit(); arStop();  dmReset(); DM.on=true; GK.on='dm'; const cont=$('dmCont'); cont.classList.toggle('touch',IS_TOUCH||!!cont._ft);
-  DM.cv=$('dmCv'); DM.cx=DM.cv.getContext('2d'); if(!DM.lo){ DM.lo=document.createElement('canvas'); DM.lo.width=320; DM.lo.height=200; DM.lx=DM.lo.getContext('2d'); DM.tex=[null,dMkTex(1),dMkTex(2),dMkTex(3)]; DM.spr={}; for(const k of ['imp','demon','marine','fire','med','ammo']) DM.spr[k]=dMkSpr(k); }
+  DM.cv=$('dmCv'); DM.cx=DM.cv.getContext('2d'); if(!DM.lo){ DM.lo=document.createElement('canvas'); DM.lo.width=480; DM.lo.height=300; DM.lx=DM.lo.getContext('2d'); DM.tex=[null,dMkTex(1),dMkTex(2),dMkTex(3)]; DM.spr={}; for(const k of ['imp','demon','marine','fire','med','ammo']) DM.spr[k]=dMkSpr(k); }
   DM.lvl=$('dmLvl').value; if(DM.mode==='online'){ DM.room=($('dmRoom').value||'main').trim(); socket.emit('doom_join',{code:DM.room}); } else { DM.wave=0; dNextWave(); }
   DM.last=performance.now(); cancelAnimationFrame(DM.raf); DM.raf=requestAnimationFrame(dmLoop); }catch(e){ console.error(e); toast('Doom error: '+e.message); } }
 function dmReset(){ const s=DSPAWN[0]; Object.assign(DM,{x:s[0],y:s[1],a:.8,hp:100,ammo:60,shells:12,w:0,wcd:0,kick:0,flash:0,hurt:0,ents:[],proj:[],picks:[],others:{},parts:[],wave:0,kills:0,scores:{},dead:0,over:0,msg:'',msgT:0,spawnT:4,nextWave:0}); if(DM.mode==='online'){ const p=dSpawnPt(); DM.x=p[0]; DM.y=p[1]; } }
@@ -2424,8 +2417,8 @@ function dmUpdate(dt){
 }
 function dmRender(){
   const cv=DM.cv,dpr=Math.min(window.devicePixelRatio||1,2),w=cv.clientWidth,h=cv.clientHeight; if(cv.width!==Math.round(w*dpr)||cv.height!==Math.round(h*dpr)){ cv.width=Math.round(w*dpr); cv.height=Math.round(h*dpr); }
-  const c=DM.lx,W=320,H=200,px=DM.x,py=DM.y,ca=Math.cos(DM.a),sa=Math.sin(DM.a),plx=-sa*.66,ply=ca*.66;
-  let g=c.createLinearGradient(0,0,0,H/2); g.addColorStop(0,'#151515'); g.addColorStop(1,'#3a2420'); c.fillStyle=g; c.fillRect(0,0,W,H/2); g=c.createLinearGradient(0,H/2,0,H); g.addColorStop(0,'#2a2a2e'); g.addColorStop(1,'#4a4a50'); c.fillStyle=g; c.fillRect(0,H/2,W,H/2);
+  const c=DM.lx,W=480,H=300,px=DM.x,py=DM.y,ca=Math.cos(DM.a),sa=Math.sin(DM.a),plx=-sa*.66,ply=ca*.66;
+  let g=c.createLinearGradient(0,0,0,H/2); g.addColorStop(0,'#05030a'); g.addColorStop(1,'#6b1f12'); c.fillStyle=g; c.fillRect(0,0,W,H/2); g=c.createLinearGradient(0,H/2,0,H); g.addColorStop(0,'#2a2a2e'); g.addColorStop(1,'#4a4a50'); c.fillStyle=g; c.fillRect(0,H/2,W,H/2);
   for(let x=0;x<W;x++){
     const cx=2*x/W-1,rdx=ca+plx*cx,rdy=sa+ply*cx; let mx=Math.floor(px),my=Math.floor(py); const ddx=Math.abs(1/(rdx||1e-9)),ddy=Math.abs(1/(rdy||1e-9)); let sx,sy,sdx,sdy,side=0,hit=0;
     if(rdx<0){sx=-1;sdx=(px-mx)*ddx;}else{sx=1;sdx=(mx+1-px)*ddx;} if(rdy<0){sy=-1;sdy=(py-my)*ddy;}else{sy=1;sdy=(my+1-py)*ddy;}
@@ -2443,6 +2436,8 @@ function dmRender(){
     for(let st=Math.max(0,sxm-sw/2|0);st<Math.min(W,sxm+sw/2);st++){ if(ty>=DM.zb[st]) continue; const txx=Math.floor((st-(sxm-sw/2))*64/sw); if(txx<0||txx>63) continue; c.drawImage(s.s,txx,0,1,64,st,top+dh,1,ss); if(s.tint){ c.fillStyle='rgba(255,60,60,.45)'; c.fillRect(st,top+dh,1,ss); } }
     if(s.name) labels.push([s.name,sxm/W,(top-6)/H]); }
   for(const p of DM.parts){ const rx=p.x-px,ry=p.y-py,tx=inv*(sa*rx-ca*ry),ty=inv*(-ply*rx+plx*ry); if(ty>.1){ const sx=W/2*(1+tx/ty)|0; if(sx>=0&&sx<W&&ty<DM.zb[sx]){ c.fillStyle='#ffd070'; c.fillRect(sx-1,H/2,3,3); } } }
+  if(DM.flash>0){ c.fillStyle='rgba(255,190,80,.14)'; c.fillRect(0,0,W,H); }
+  const vg=c.createRadialGradient(W/2,H/2,H*.3,W/2,H/2,W*.62); vg.addColorStop(0,'rgba(0,0,0,0)'); vg.addColorStop(1,'rgba(30,0,0,.7)'); c.fillStyle=vg; c.fillRect(0,0,W,H);
   // to screen
   const x=DM.cx; x.setTransform(1,0,0,1,0,0); x.imageSmoothingEnabled=false; x.drawImage(DM.lo,0,0,cv.width,cv.height); x.setTransform(dpr,0,0,dpr,0,0);
   for(const l of labels){ x.fillStyle='#fff'; x.font='bold 12px sans-serif'; x.textAlign='center'; x.fillText(l[0],l[1]*w,l[2]*h); }
@@ -3908,33 +3903,6 @@ paintAcc();
 
 /* ===== Phone number in profile + dial pad (Calls app) ===== */
 window.MYDIAL='';
-(function(){
-  const body=document.querySelector('#phoneApp .modal-body'); if(!body) return;
-  const d=document.createElement('div'); d.id='dialBox';
-  const keys=['1','2','3','4','5','6','7','8','9','*','0','#'];
-  d.innerHTML='<div class="user-card"><span>📱 My number: <b id="myDial">not set</b></span></div>'
-   +'<div style="display:flex;gap:6px;margin-bottom:12px"><input id="dialMine" type="tel" inputmode="tel" maxlength="16" placeholder="Set my number (5–15 digits)" style="flex:1"><button class="btn sm green" id="dialSave">Save</button></div>'
-   +'<h4 style="margin:6px 0">🔢 Dial pad</h4>'
-   +'<input id="dialNum" type="tel" inputmode="tel" maxlength="16" placeholder="Enter number" style="width:100%;text-align:center;font-size:24px;letter-spacing:2px;margin-bottom:8px">'
-   +'<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;max-width:300px;margin:0 auto 10px">'+keys.map(k=>'<button class="btn dk" data-k="'+k+'" style="font-size:22px;padding:14px 0;background:#2a2a2a">'+k+'</button>').join('')+'</div>'
-   +'<div style="display:flex;gap:8px;max-width:300px;margin:0 auto 14px"><button class="btn gray" id="dialDel" style="flex:1">⌫</button><button class="btn blue" id="dialVoice" style="flex:2">📞 Call</button><button class="btn green" id="dialVideo" style="flex:2">📹 Video</button></div>'
-   +'<hr style="border-color:#4a4a4a"><h4 style="margin:6px 0">👥 Or call by name</h4>';
-  body.insertBefore(d,body.firstChild);
-  const num=document.getElementById('dialNum');
-  d.querySelectorAll('.dk').forEach(b=>b.addEventListener('click',()=>{ if(num.value.length<16) num.value+=b.dataset.k; }));
-  document.getElementById('dialDel').addEventListener('click',()=>{ num.value=num.value.slice(0,-1); });
-  document.getElementById('dialSave').addEventListener('click',()=>{ socket.emit('set_dial',{num:document.getElementById('dialMine').value}); });
-  const go=v=>{ const n=num.value.replace(/\D/g,''); if(n.length<5) return toast('Enter a full number'); window._dialVideo=v; socket.emit('dial_lookup',{num:n}); };
-  document.getElementById('dialVoice').addEventListener('click',()=>go(false));
-  document.getElementById('dialVideo').addEventListener('click',()=>go(true));
-  socket.on('dial_result',r=>{ if(window._dialVideo===undefined) return; const v=window._dialVideo; window._dialVideo=undefined;
-    if(!r.name) return toast('No user has that number');
-    if(r.name.toLowerCase()===me.toLowerCase()) return toast("That's your own number");
-    if(!r.online) return toast(r.name+' is offline right now');
-    callSel=new Set([r.name]); document.getElementById('targetUser').value=''; startCall(v); });
-  socket.on('dial_me',({num:n})=>{ window.MYDIAL=n||''; document.getElementById('myDial').textContent=n||'not set'; document.getElementById('dialMine').value=n||''; });
-  const ask=()=>socket.emit('get_dial'); socket.on('init',ask); if(socket.connected) ask();
-})();
 
 /* ===== Personalize (Settings): dock, widget, icons ===== */
 const PZ=(()=>{ try{ return JSON.parse(localStorage.getItem('pz'))||{}; }catch(e){ return {}; } })();
