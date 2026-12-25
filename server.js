@@ -599,6 +599,7 @@ app.get('/api/device/ebooks', (req, res) => {
 // ================= END DEVICE API =================
 
 // ================= ROUTES =================
+app.get('/config', (req, res) => res.json({ googleClientId: (process.env.GOOGLE_CLIENT_ID || '').trim() }));
 require('./linux')(app, nameOfToken); // Linux terminal (see linux.js)
 app.get('/tv', (req, res) => res.redirect('/?tvmode=1'));
 app.get('/', (req, res) => { res.set('Cache-Control', 'no-store'); res.sendFile(path.join(__dirname, 'index.html')); });
