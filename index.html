@@ -2352,16 +2352,17 @@ function dmStart(){
 function dmReset(){ const s=DSPAWN[0]; Object.assign(DM,{x:s[0],y:s[1],a:.8,hp:100,ammo:60,shells:12,w:0,wcd:0,kick:0,flash:0,hurt:0,ents:[],proj:[],picks:[],others:{},parts:[],wave:0,kills:0,scores:{},dead:0,over:0,msg:'',msgT:0,spawnT:4,nextWave:0}); if(DM.mode==='online'){ const p=dSpawnPt(); DM.x=p[0]; DM.y=p[1]; } }
 function dmStop(){ cancelAnimationFrame(DM.raf); if(DM.on&&DM.mode==='online') socket.emit('doom_leave'); DM.on=false; DM.fire=false; DM.mv.x=DM.mv.y=0; if(GK.on==='dm') GK.on=null; if(document.pointerLockElement&&document.exitPointerLock) document.exitPointerLock(); }
 function dNextWave(){ DM.wave++; const L=DLVL[DM.lvl],n=L.n+(DM.wave-1)*2; for(let i=0;i<n;i++){ const p=dFreeCell(9,DM.x,DM.y); const demon=Math.random()<.3+DM.wave*.04; DM.ents.push({kind:demon?'demon':'imp',x:p[0],y:p[1],hp:(demon?70:40)*L.hp,max:(demon?70:40)*L.hp,cd:1+Math.random()*2,hurt:0,dead:0,a:0,sx:p[0],sy:p[1],st:0}); }
-  DM.hp=Math.min(100,DM.hp+25); DM.ammo+=15; DM.shells+=3; DM.msg='WAVE '+DM.wave; DM.msgT=2.5; DM.waveT=0; dmSfx('pick'); }
+  if(DM.wave%5===0){ const p=dFreeCell(11,DM.x,DM.y); DM.ents.push({kind:'demon',big:1,x:p[0],y:p[1],hp:500*L.hp,max:500*L.hp,cd:1,hurt:0,dead:0,a:0,sx:p[0],sy:p[1],st:0}); }
+  DM.hp=Math.min(100,DM.hp+25); DM.ammo+=15; DM.shells+=3; DM.msg=DM.wave%5===0?'BOSS WAVE '+DM.wave:'WAVE '+DM.wave; DM.msgT=2.5; DM.waveT=0; dmSfx('pick'); }
 function dHurt(n,by){ if(DM.dead>0||DM.over>0) return; DM.hp-=n; DM.hurt=.35; dmSfx('hurt'); if(DM.hp<=0){ DM.hp=0; DM.dead=3; if(DM.mode==='online'){ dScore(by); socket.emit('d_event',{t:'kill',victim:me,by}); DM.msg='💀 Fragged by '+by; } else { socket.emit('game_reward',{game:'doom',win:false,score:DM.kills}); DM.msg='💀 YOU DIED — wave '+DM.wave+', '+DM.kills+' kills'; } DM.msgT=3; } }
 function dScore(by){ DM.scores[by]=(DM.scores[by]||0)+1; if(DM.scores[by]>=10&&DM.over<=0){ DM.over=6; DM.msg=by===me?'🏆 YOU WIN!':'🏆 '+by+' wins!'; DM.msgT=6; socket.emit('game_reward',{game:'doom',win:by===me,score:DM.scores[me]||0}); } }
 function dShoot(){
-  const W=DM.w; if(DM.wcd>0||DM.dead>0||DM.over>0) return; if(W===0){ if(DM.ammo<=0){ dmSfx('dry'); DM.wcd=.3; return; } DM.ammo--; DM.wcd=.3; } else { if(DM.shells<=0){ dmSfx('dry'); DM.wcd=.4; return; } DM.shells--; DM.wcd=.85; }
+  const W=DM.w; if(DM.wcd>0||DM.dead>0||DM.over>0) return; if(W===0){ if(DM.ammo<=0){ if(DM.shells>0) DM.w=1; dmSfx('dry'); DM.wcd=.3; return; } DM.ammo--; DM.wcd=.3; } else { if(DM.shells<=0){ dmSfx('dry'); DM.wcd=.4; return; } DM.shells--; DM.wcd=.85; }
   DM.kick=1; DM.flash=.08; dmSfx(W===0?'pistol':'shotgun'); const pellets=W===0?1:7,dmg=W===0?18:9,spread=W===0?.008:.11;
   for(let p=0;p<pellets;p++){ const ang=DM.a+(Math.random()-.5)*2*spread,wall=dCast(DM.x,DM.y,ang),dx=Math.cos(ang),dy=Math.sin(ang); let best=null,bt=wall,isP=null;
     const test=(o,key)=>{ const rx=o.x-DM.x,ry=o.y-DM.y,t=rx*dx+ry*dy; if(t<=0||t>=bt) return; const perp=Math.abs(rx*dy-ry*dx); if(perp<.35){ bt=t; best=o; isP=key; } };
     for(const e of DM.ents) if(e.dead<=0&&e.hp>0) test(e,null); for(const [n,o] of Object.entries(DM.others)) if(o.hp>0&&!o.d) test(o,n);
-    if(best){ if(isP){ socket.emit('d_event',{t:'hit',to:isP,dmg}); } else { best.hp-=dmg; best.hurt=.2; if(best.hp<=0){ best.dead=.6; DM.kills++; } } } else DM.parts.push({x:DM.x+dx*(wall-.05),y:DM.y+dy*(wall-.05),l:.3}); }
+    if(best){ if(isP){ socket.emit('d_event',{t:'hit',to:isP,dmg}); } else { best.hp-=dmg; best.hurt=.2; DM.hit=.12; if(best.hp<=0&&best.dead<=0){ best.dead=.6; DM.kills++; if(Math.random()<.35) DM.picks.push({kind:DM.hp<60?'med':'ammo',x:best.x,y:best.y}); } } } else DM.parts.push({x:DM.x+dx*(wall-.05),y:DM.y+dy*(wall-.05),l:.3}); }
   if(DM.mode==='online') socket.emit('d_event',{t:'shot',x:DM.x,y:DM.y,a:DM.a,w:W});
 }
 function dmLoop(t){ if(!DM.on) return; const dt=Math.min(.05,(t-DM.last)/1000||0.016); DM.last=t; try{ dmUpdate(dt); dmRender(); }catch(e){ console.error(e); } DM.raf=requestAnimationFrame(dmLoop); }
@@ -2408,7 +2409,7 @@ function dmRender(){
     c.drawImage(DM.tex[hit>0&&hit<4?hit:1],tx,0,1,64,x,top,1,lh); c.fillStyle='rgba(0,0,0,'+Math.min(.8,perp/13+(side?.28:0))+')'; c.fillRect(x,top,1,lh);
   }
   // sprites
-  const sp=[]; for(const e of DM.ents) sp.push({x:e.x,y:e.y,s:DM.spr[e.kind],sc:e.kind==='demon'?1:.9,tint:e.hurt>0,dead:e.dead>0?e.dead/.6:0}); for(const p of DM.picks) sp.push({x:p.x,y:p.y,s:DM.spr[p.kind],sc:.4,low:1}); for(const p of DM.proj) sp.push({x:p.x,y:p.y,s:DM.spr.fire,sc:.35,mid:1});
+  const sp=[]; for(const e of DM.ents) sp.push({x:e.x,y:e.y,s:DM.spr[e.kind],sc:e.big?1.5:e.kind==='demon'?1:.9,tint:e.hurt>0,dead:e.dead>0?e.dead/.6:0}); for(const p of DM.picks) sp.push({x:p.x,y:p.y,s:DM.spr[p.kind],sc:.4,low:1}); for(const p of DM.proj) sp.push({x:p.x,y:p.y,s:DM.spr.fire,sc:.35,mid:1});
   for(const o of Object.values(DM.others)) if(o.hp>0&&!o.d) sp.push({x:o.x,y:o.y,s:DM.spr.marine,sc:.9,name:o.name});
   for(const s of sp) s.d=(s.x-px)*(s.x-px)+(s.y-py)*(s.y-py); sp.sort((a,b)=>b.d-a.d);
   const inv=1/(plx*sa-ca*ply); const labels=[];
@@ -2423,9 +2424,14 @@ function dmRender(){
   if(DM.hurt>0){ x.fillStyle='rgba(255,0,0,'+Math.min(.5,DM.hurt)+')'; x.fillRect(0,0,w,h); } if(DM.dead>0){ x.fillStyle='rgba(0,0,0,.55)'; x.fillRect(0,0,w,h); }
   // weapon
   const bx=w/2,by=h-(DM.dead>0?-80:0),kk=DM.kick*14,ws=Math.min(1.4,w/520);
-  if(DM.dead<=0){ x.save(); x.translate(bx,by+kk); x.scale(ws,ws); if(DM.w===0){ x.fillStyle='#3a3a40'; x.fillRect(-14,-110,28,110); x.fillStyle='#55555c'; x.fillRect(-10,-110,20,40); x.fillStyle='#8a6a40'; x.fillRect(-22,-40,44,50); x.fillStyle='#222'; x.fillRect(-4,-104,8,10); } else { x.fillStyle='#2a2a30'; x.fillRect(-26,-120,20,120); x.fillRect(6,-120,20,120); x.fillStyle='#4a4a52'; x.fillRect(-26,-120,52,14); x.fillStyle='#7a5a30'; x.fillRect(-34,-50,68,60); x.fillStyle='#5a3a1a'; x.fillRect(-34,-30,68,8); }
+  if(DM.dead<=0){ x.save(); if(Math.hypot(DM.mv.x,DM.mv.y)>.2||['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown'].some(n=>GK.k[n])) DM.bob=(DM.bob||0)+.16; x.translate(bx+Math.sin(DM.bob||0)*9,by+kk+Math.abs(Math.cos(DM.bob||0))*7); x.scale(ws,ws); if(DM.w===0){ x.fillStyle='#3a3a40'; x.fillRect(-14,-110,28,110); x.fillStyle='#55555c'; x.fillRect(-10,-110,20,40); x.fillStyle='#8a6a40'; x.fillRect(-22,-40,44,50); x.fillStyle='#222'; x.fillRect(-4,-104,8,10); } else { x.fillStyle='#2a2a30'; x.fillRect(-26,-120,20,120); x.fillRect(6,-120,20,120); x.fillStyle='#4a4a52'; x.fillRect(-26,-120,52,14); x.fillStyle='#7a5a30'; x.fillRect(-34,-50,68,60); x.fillStyle='#5a3a1a'; x.fillRect(-34,-30,68,8); }
     if(DM.flash>0){ x.fillStyle='rgba(255,220,80,.9)'; x.beginPath(); x.arc(0,-125,DM.w===0?22:34,0,6.3); x.fill(); } x.restore(); }
   x.fillStyle='#fff'; x.fillRect(w/2-1,h/2-8,2,6); x.fillRect(w/2-1,h/2+2,2,6); x.fillRect(w/2-8,h/2-1,6,2); x.fillRect(w/2+2,h/2-1,6,2);
+  if(DM.hit>0){ DM.hit-=.016; x.strokeStyle='#ff5050'; x.lineWidth=2; x.beginPath(); for(const [a,b] of [[1,1],[-1,1],[1,-1],[-1,-1]]){ x.moveTo(w/2+a*6,h/2+b*6); x.lineTo(w/2+a*13,h/2+b*13); } x.stroke(); }
+  // minimap
+  const m=3; x.fillStyle='rgba(0,0,0,.55)'; x.fillRect(8,8,DN*m,DN*m); x.fillStyle='#777'; for(let j=0;j<DN;j++) for(let i=0;i<DN;i++) if(DMAP[j][i]) x.fillRect(8+i*m,8+j*m,m,m);
+  const dot=(o,col,s)=>{ x.fillStyle=col; x.fillRect(8+o.x*m-s/2,8+o.y*m-s/2,s,s); };
+  for(const e of DM.ents) if(e.hp>0) dot(e,'#f44',e.big?7:4); for(const p of DM.picks) dot(p,'#4caf50',3); dot(DM,'#fff',4); x.strokeStyle='#fff'; x.lineWidth=1; x.beginPath(); x.moveTo(8+DM.x*m,8+DM.y*m); x.lineTo(8+(DM.x+ca*2.5)*m,8+(DM.y+sa*2.5)*m); x.stroke();
   // HUD
   x.fillStyle='rgba(20,0,0,.75)'; x.fillRect(0,h-34,w,34); x.font='bold 16px sans-serif'; x.textAlign='left'; x.fillStyle=DM.hp>50?'#4caf50':DM.hp>25?'#ffb300':'#f44336'; x.fillText('❤ '+Math.ceil(DM.hp)+'%',10,h-12); x.fillStyle='#ffd070'; x.fillText((DM.w===0?'PISTOL ':'SHOTGUN ')+(DM.w===0?DM.ammo:DM.shells),100,h-12);
   x.textAlign='right'; x.fillStyle='#fff'; x.font='bold 13px sans-serif'; if(DM.mode==='solo'){ x.fillText('WAVE '+DM.wave+'   KILLS '+DM.kills+'   ('+DM.lvl+')',w-10,h-12); }
@@ -3816,73 +3822,6 @@ const _c=closeModal; closeModal=function(id){ if(id==='ytApp'){ stopShorts(); Y(
 paintAcc();
 })();
 
-/* ===== Remote: control the HP OS handheld from here (arrow keys, keyboard, Wi-Fi, Bluetooth, YouTube) ===== */
-(function(){
-const R=id=>document.getElementById(id);
-const E=t=>String(t==null?'':t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const css=document.createElement('style'); css.textContent=`
-#remoteApp .modal-body{padding:8px 10px;overflow-y:auto}
-#rm{max-width:520px;margin:0 auto}
-.rmSt{background:#1b2230;border-radius:10px;padding:10px 12px;font-size:13px;line-height:1.5;margin-bottom:8px}
-#rmTabs{display:flex;gap:4px;margin-bottom:10px;overflow-x:auto}#rmTabs span{flex:none;background:#222b3d;border-radius:14px;padding:7px 12px;font-size:13px;cursor:pointer;white-space:nowrap}#rmTabs span.on{background:#2d6cdf;color:#fff}
-.rmPad{display:grid;grid-template-columns:repeat(3,76px);grid-template-rows:repeat(3,76px);gap:8px;justify-content:center;margin:14px 0}
-.rmB{background:#243049;color:#fff;border:0;border-radius:14px;font-size:26px;cursor:pointer;user-select:none;touch-action:manipulation}.rmB:active{background:#2d6cdf}.rmB.ok{background:#2d6cdf;font-size:20px;font-weight:700;border-radius:50%}
-.rmRow{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:8px 0}.rmRow .rmB{width:76px;height:50px;font-size:16px}
-.rmNet{display:flex;justify-content:space-between;padding:9px 8px;border-bottom:1px solid #ffffff14;cursor:pointer;font-size:14px}.rmNet:hover{background:#ffffff0d}
-#rm input[type=text],#rm input[type=password]{width:100%;margin:4px 0;padding:10px;font-size:16px;border-radius:8px;border:1px solid #33415f;background:#0b0e14;color:#fff}
-.rmHint{font-size:12px;color:#9aa6bd;margin:6px 0}.rmYt{display:flex;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid #ffffff14}.rmYt img{width:96px;height:54px;object-fit:cover;border-radius:6px;background:#222;flex:none}.rmYt b{font-size:13px;display:block;line-height:1.3}.rmYt small{color:#9aa6bd}
-`;
-document.head.append(css);
-const body=document.createElement('div'); body.id='rm';
-body.innerHTML=`<div class="rmSt" id="rmSt">Checking the handheld…</div>
-<div id="rmTabs"><span data-t="c" class="on">🎮 Control</span><span data-t="k">⌨️ Keyboard</span><span data-t="w">📶 Wi‑Fi</span><span data-t="b">🔵 Bluetooth</span><span data-t="y">▶️ YouTube</span></div>
-<div id="rmC"><div class="rmPad"><span></span><button class="rmB" data-k="up">▲</button><span></span><button class="rmB" data-k="left">◀</button><button class="rmB ok" data-k="ok">OK</button><button class="rmB" data-k="right">▶</button><span></span><button class="rmB" data-k="down">▼</button><span></span></div>
-<div class="rmRow"><button class="rmB" data-k="back">↩ Back</button><button class="rmB" data-k="home">🏠 Home</button><button class="rmB" data-k="menu">☰ Menu</button></div>
-<div class="rmRow"><button class="rmB" data-k="prev">⏮</button><button class="rmB" data-k="play">⏯</button><button class="rmB" data-k="next">⏭</button></div>
-<div class="rmRow"><button class="rmB" data-k="voldown">🔉</button><button class="rmB" data-k="mute">🔇</button><button class="rmB" data-k="volup">🔊</button></div>
-<div class="rmHint" style="text-align:center">On a laptop you can also use the arrow keys, Enter (OK) and Esc (Back).</div></div>
-<div id="rmK" hidden><div class="rmHint">Type here and it is typed into the box that is selected on the handheld.</div><input type="text" id="rmTx" placeholder="Type text for the handheld" autocomplete="off"/><div class="rmRow"><button class="rmB" id="rmTxS" style="width:auto;padding:0 18px">Send text</button><button class="rmB" data-k="del">⌫ Delete</button><button class="rmB" data-k="enter">↵ Enter</button></div></div>
-<div id="rmW" hidden><div class="rmHint" id="rmWc"></div><div class="rmRow" style="justify-content:flex-start"><button class="rmB" id="rmWs" style="width:auto;padding:0 14px;height:40px">🔍 Scan on handheld</button></div><div id="rmWl"></div><input type="text" id="rmSs" placeholder="Wi‑Fi name (SSID)" autocomplete="off" autocapitalize="off"/><input type="password" id="rmPw" placeholder="Wi‑Fi password" autocomplete="off"/><label class="rmHint"><input type="checkbox" id="rmPwS"/> Show password</label><div class="rmRow"><button class="rmB" id="rmWsend" style="width:auto;padding:0 18px;background:#2d6cdf">Send to handheld</button></div><div class="rmHint">The handheld must already be online to get this. If the new Wi‑Fi does not work, it goes back to the old one by itself. The password is not saved on the website; it is deleted as soon as the handheld takes it.</div></div>
-<div id="rmB" hidden><div class="rmHint" id="rmBc"></div><div class="rmRow" style="justify-content:flex-start"><button class="rmB" id="rmBs" style="width:auto;padding:0 14px;height:40px">🔍 Scan for speakers</button><button class="rmB" id="rmBd" style="width:auto;padding:0 14px;height:40px">Disconnect</button></div><div id="rmBl"></div><div class="rmHint">Put your Bluetooth speaker in pairing mode first, then scan and tap its name.</div></div>
-<div id="rmY" hidden><div style="display:flex;gap:6px"><input type="text" id="rmYq" placeholder="Search YouTube" style="margin:0"/><button class="rmB" id="rmYs" style="width:60px;height:auto;font-size:18px">🔍</button></div><div class="rmHint">🎧 Audio plays on your Bluetooth speaker. 🎬 Video is shown small on the handheld screen, with no sound.</div><div id="rmYl"></div><div class="rmRow"><button class="rmB" id="rmYstop" style="width:auto;padding:0 18px">⏹ Stop on handheld</button></div></div>`;
-mkApp('remoteApp','HP OS Remote','🎮','Remote',body);
-const S={tab:'c',online:false,st:null,tmr:null};
-const hdr=()=>({'x-token':localStorage.getItem('token')||'','Content-Type':'application/json'});
-async function rapi(path,body){ try{ const r=await fetch(path,{method:body===undefined?'GET':'POST',headers:hdr(),body:body===undefined?undefined:JSON.stringify(body)}); const j=await r.json().catch(()=>({})); if(!r.ok) return {error:j.error||('Error '+r.status)}; return j; }catch(e){ return {error:'No connection'}; } }
-async function send(ev,quiet){ const j=await rapi('/api/remote/send',ev); if(j.error){ toast('⚠️ '+j.error); return false; } if(!j.online&&!quiet) toast('The handheld looks offline'); return true; }
-function paint(){
-  const st=S.st, b=R('rmSt');
-  if(!S.online){ b.innerHTML='🔴 <b>Handheld offline.</b> Turn it on and connect it to Wi‑Fi.'; }
-  else { const w=st&&st.wifi, bt=st&&st.bt; b.innerHTML='🟢 <b>Handheld online</b>'+(st&&st.battery>=0?' · 🔋 '+st.battery+'%':'')+(w&&w.ssid?' · 📶 '+E(w.ssid):'')+(bt&&bt.name?' · 🔵 '+E(bt.name):'')+(st&&st.now&&st.now.title?'<br>🎵 '+E(st.now.title)+' ('+E(st.now.state)+')':'')+(st&&st.screen?'<br><span style="color:#9aa6bd">Screen: '+E(st.screen)+'</span>':''); }
-  const w=st&&st.wifi; R('rmWc').innerHTML=w?('Now: '+(w.ok?'✅ connected to <b>'+E(w.ssid)+'</b>'+(w.ip?' ('+E(w.ip)+')':''):'❌ not connected')+(w.msg?' · '+E(w.msg):'')):'No Wi‑Fi report from the handheld yet.';
-  R('rmWl').innerHTML=((w&&w.scan)||[]).map(n=>'<div class="rmNet" data-ssid="'+E(n.ssid)+'"><span>'+(n.sec?'🔒 ':'')+E(n.ssid||'(hidden)')+'</span><small>'+n.rssi+' dBm</small></div>').join('');
-  const bt=st&&st.bt; R('rmBc').innerHTML=bt?('Now: '+(bt.ok?'✅ connected to <b>'+E(bt.name)+'</b>':'❌ not connected')+(bt.msg?' · '+E(bt.msg):'')):'No Bluetooth report from the handheld yet.';
-  R('rmBl').innerHTML=((bt&&bt.scan)||[]).map(n=>'<div class="rmNet" data-bt="'+E(n)+'"><span>🔊 '+E(n)+'</span><small>connect</small></div>').join('');
-}
-async function refresh(){ const j=await rapi('/api/remote/state'); if(j.error){ R('rmSt').innerHTML='⚠️ '+E(j.error); return; } S.online=j.online; S.st=j.status; paint(); }
-function tab(t){ S.tab=t; document.querySelectorAll('#rmTabs span').forEach(s=>s.classList.toggle('on',s.dataset.t===t)); for(const [k,id] of Object.entries({c:'rmC',k:'rmK',w:'rmW',b:'rmB',y:'rmY'})) R(id).hidden=k!==t; }
-R('rmTabs').onclick=e=>{ const s=e.target.closest('span'); if(s) tab(s.dataset.t); };
-// arrow buttons: hold to repeat
-let rep=null; const stopRep=()=>{ clearInterval(rep); rep=null; };
-R('rm').addEventListener('pointerdown',e=>{ const b=e.target.closest('[data-k]'); if(!b) return; const k=b.dataset.k; send({type:'key',key:k},true); if(['up','down','left','right','volup','voldown','del'].includes(k)){ stopRep(); rep=setInterval(()=>send({type:'key',key:k},true),260); } });
-['pointerup','pointerleave','pointercancel'].forEach(ev=>R('rm').addEventListener(ev,stopRep));
-document.addEventListener('keydown',e=>{ if(R('remoteApp').style.display!=='flex'||S.tab!=='c'||/INPUT|TEXTAREA/.test((e.target||{}).tagName||'')) return; const m={ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',Enter:'ok',Escape:'back',Backspace:'back'}[e.key]; if(m){ e.preventDefault(); send({type:'key',key:m},true); } });
-R('rmTxS').onclick=async()=>{ const t=R('rmTx').value; if(t&&await send({type:'text',text:t})) { R('rmTx').value=''; toast('⌨️ Sent'); } };
-R('rmWs').onclick=async()=>{ if(await send({type:'wifiscan'})) toast('Scanning… the list appears in a few seconds'); };
-R('rmWl').onclick=e=>{ const n=e.target.closest('[data-ssid]'); if(n){ R('rmSs').value=n.dataset.ssid; R('rmPw').focus(); } };
-R('rmPwS').onchange=()=>{ R('rmPw').type=R('rmPwS').checked?'text':'password'; };
-R('rmWsend').onclick=async()=>{ const ssid=R('rmSs').value.trim(), pass=R('rmPw').value; if(!ssid) return toast('Type the Wi‑Fi name'); if(await send({type:'wifi',ssid,pass})){ R('rmPw').value=''; toast('📶 Sent. Watch the status on top.'); } };
-R('rmBs').onclick=async()=>{ if(await send({type:'bt',action:'scan'})) toast('Scanning for speakers…'); };
-R('rmBd').onclick=async()=>{ if(await send({type:'bt',action:'disconnect'})) toast('Disconnecting…'); };
-R('rmBl').onclick=async e=>{ const n=e.target.closest('[data-bt]'); if(n&&await send({type:'bt',action:'connect',name:n.dataset.bt})) toast('Connecting to '+n.dataset.bt+'…'); };
-async function ysearch(){ const q=R('rmYq').value.trim(); if(!q) return; R('rmYl').innerHTML='<div class="rmHint">Searching…</div>'; let j; try{ j=await (await fetch('/api/ytx/search?'+new URLSearchParams({q}),{headers:{Authorization:'Bearer '+(localStorage.getItem('token')||'')}})).json(); }catch(e){ j={error:'No connection'}; }
-  if(j.error){ R('rmYl').innerHTML='<div class="rmHint">⚠️ '+E(j.error)+'</div>'; return; }
-  R('rmYl').innerHTML=(j.items||[]).slice(0,12).map(v=>'<div class="rmYt"><img src="'+E(v.img)+'" alt=""><div style="flex:1;min-width:0"><b>'+E(v.title)+'</b><small>'+E(v.by)+'</small></div><div style="display:flex;flex-direction:column;gap:4px"><button class="rmB" style="width:60px;height:34px;font-size:15px" data-yt="'+E(v.id)+'" data-m="audio" data-t="'+E(v.title)+'">🎧</button><button class="rmB" style="width:60px;height:34px;font-size:15px" data-yt="'+E(v.id)+'" data-m="video" data-t="'+E(v.title)+'">🎬</button></div></div>').join('')||'<div class="rmHint">Nothing found.</div>'; }
-R('rmYs').onclick=ysearch; R('rmYq').addEventListener('keydown',e=>{ if(e.key==='Enter') ysearch(); });
-R('rmYl').onclick=async e=>{ const b=e.target.closest('[data-yt]'); if(b&&await send({type:'yt',id:b.dataset.yt,mode:b.dataset.m,title:b.dataset.t})) toast((b.dataset.m==='audio'?'🎧 Audio':'🎬 Video')+' sent to the handheld'); };
-R('rmYstop').onclick=()=>send({type:'stop'});
-const _o=openModal; openModal=function(id){ _o(id); if(id==='remoteApp'){ refresh(); clearInterval(S.tmr); S.tmr=setInterval(()=>{ if(R('remoteApp').style.display==='flex') refresh(); else { clearInterval(S.tmr); S.tmr=null; stopRep(); } },2000); } };
-})();
 
 /* ===== TV mode + QR / code sign-in ===== */
 (function(){
