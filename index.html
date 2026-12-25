@@ -5068,5 +5068,75 @@ function openLinux(){
     bub.style.display=show?'block':'none'; const h='💬'+(n?'<b>'+n+'</b>':''); if(h!==last) bub.innerHTML=last=h; },700);
 })();
 </script>
+<script>
+/* Books: open PDFs in the browser (no /api/book needed) */
+(function(){
+  const CDN='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
+  let doc=null, seq=0;
+  const script=src=>new Promise((ok,no)=>{ const s=document.createElement('script'); s.src=src; s.onload=ok; s.onerror=()=>no(new Error('Check your internet')); document.head.append(s); });
+  async function pageBlob(n){
+    const p=await doc.getPage(n), v=p.getViewport({scale:1}), vp=p.getViewport({scale:1200/v.width});
+    const c=document.createElement('canvas'); c.width=vp.width; c.height=vp.height;
+    await p.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;
+    return new Promise(ok=>c.toBlob(ok,'image/jpeg',.9));
+  }
+  const name=n=>(BK.f.name||'book').replace(/\.pdf$/i,'')+'_page_'+String(n).padStart(3,'0')+'.jpg';
+  window.bookOpen=async function(id){
+    const f=FILES[id]; if(!f) return; BK.f=f; BK.total=0; doc=null; const mine=++seq;
+    $('bkList').style.display='none'; $('bkReader').style.display='flex'; $('bkMsg').textContent='Opening…'; $('bkImg').removeAttribute('src');
+    try{
+      if(!window.pdfjsLib) await script(CDN+'pdf.min.js');
+      pdfjsLib.GlobalWorkerOptions.workerSrc=CDN+'pdf.worker.min.js';
+      const r=await fetch(driveUrl(f)); if(!r.ok) throw new Error('File download failed ('+r.status+')');
+      const d=await pdfjsLib.getDocument({data:await r.arrayBuffer()}).promise; if(mine!==seq) return;
+      doc=d; BK.total=d.numPages; $('bkTotal').textContent='of '+BK.total; bookGo(1);
+    }catch(e){ $('bkMsg').textContent='⚠️ '+e.message; }
+  };
+  window.bookGo=async function(n){
+    if(!doc) return; n=Math.max(1,Math.min(BK.total,Math.round(n)||1)); BK.n=n; $('bkPage').value=n; $('bkMsg').textContent='Loading page '+n+'…';
+    const b=await pageBlob(n); if(BK.n!==n) return;
+    const im=$('bkImg'); URL.revokeObjectURL(im.src); im.onerror=null; im.src=URL.createObjectURL(b); $('bkMsg').textContent='';
+  };
+  window.bookSave=async function(){ if(doc) saveBlob(await pageBlob(BK.n),name(BK.n)); };
+  window.bookZip=async function(){
+    if(!doc) return; const btn=$('bkZip'); btn.disabled=true;
+    try{
+      if(!window.JSZip) await script('https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js');
+      const z=new JSZip();
+      for(let n=1;n<=BK.total;n++){ $('bkMsg').textContent='Page '+n+' of '+BK.total; z.file(name(n),await pageBlob(n)); }
+      saveBlob(await z.generateAsync({type:'blob'}),'book_pages.zip'); $('bkMsg').textContent='✅ Saved';
+    }catch(e){ $('bkMsg').textContent='⚠️ '+e.message; }
+    btn.disabled=false;
+  };
+})();
+
+/* Maps: nearest places first, with distance */
+window.mpSearch=async function(){
+  const q=$('mpQ').value.trim(); if(!q||!MP.map) return;
+  const ll=q.match(/^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/); if(ll) return setPin(+ll[1],+ll[2],'Coordinates');
+  const box=$('mpRes'); box.style.display='block'; box.innerHTML='<div style="padding:8px;color:#aaa">Searching near you…</div>';
+  let me=null; try{ me=MP.meLL||await getMe(); }catch(e){ toast(e.message); }
+  const c=me||[MP.map.getCenter().lat,MP.map.getCenter().lng], e=encodeURIComponent(q);
+  const get=u=>fetch(u).then(r=>r.json()).catch(()=>null);
+  const [a,b]=await Promise.all([
+    get('https://photon.komoot.io/api/?limit=20&q='+e+'&lat='+c[0]+'&lon='+c[1]),
+    get('https://nominatim.openstreetmap.org/search?format=json&limit=20&q='+e+'&viewbox='+[c[1]-.5,c[0]+.5,c[1]+.5,c[0]-.5].join(','))
+  ]);
+  const all=[];
+  ((a&&a.features)||[]).forEach(f=>{ const p=f.properties; all.push({lat:f.geometry.coordinates[1],lon:f.geometry.coordinates[0],display_name:[p.name,p.street,p.district,p.city,p.state].filter(Boolean).join(', ')}); });
+  (b||[]).forEach(p=>all.push({lat:+p.lat,lon:+p.lon,display_name:p.display_name}));
+  all.forEach(p=>p.d=L.latLng(c).distanceTo([p.lat,p.lon]));
+  all.sort((x,y)=>x.d-y.d);
+  const list=all.filter((p,i)=>!all.slice(0,i).some(o=>L.latLng(o.lat,o.lon).distanceTo([p.lat,p.lon])<80)).slice(0,10);
+  window.MPRES=list;
+  const g='https://www.google.com/maps/search/'+e+'/@'+c[0]+','+c[1]+',14z';
+  box.innerHTML=(list.map((p,i)=>'<div class="citem" onclick="mpPick('+i+')"><b>'+fmtD(p.d)+'</b> · '+esc(p.display_name)+'</div>').join('')||'<div style="padding:8px;color:#aaa">Not found on the free map.</div>')
+    +'<a class="citem" style="display:block;color:#8ab4f8" target="_blank" rel="noopener" href="'+g+'">🔎 Search on Google Maps</a>'
+    +(me?'':'<div style="padding:8px;color:#e57">Location is off, so distances are from the map centre.</div>');
+};
+
+/* Games tile */
+(function(){ const t=document.querySelector('.tiles'); if(!t) return; const d=document.createElement('div'); d.className='tile-app'; d.innerHTML='<i>🕹️</i>Emulator'; d.onclick=()=>window.open('/emu','_blank'); t.append(d); })();
+</script>
 </body>
 </html>
