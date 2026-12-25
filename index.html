@@ -1022,9 +1022,15 @@ function changePass(){
   <div id="asRes"></div>
 </div>
 <script src="/socket.io/socket.io.js"></script>
+<script>window.io||document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.5/socket.io.min.js"><\/script>')</script>
 <script>
 // Leave '' when served by Render. (Bundled APK/ZIP apps cannot use push notifications.)
-const SERVER_URL = '';
+let SERVER_URL = '';
+// Opened as a file: ask once for the server address and remember it
+if(location.protocol==='file:'){
+  SERVER_URL = localStorage.getItem('serverUrl') || (prompt('Server address (your Render link):','http://localhost:3000')||'').trim().replace(/\/+$/,'') || 'http://localhost:3000';
+  localStorage.setItem('serverUrl', SERVER_URL);
+}
 const socket = io(SERVER_URL || undefined, { reconnection: true, reconnectionDelay: 2000, reconnectionDelayMax: 10000 });
 
 // ================= helpers =================
@@ -5033,6 +5039,11 @@ function openLinux(){
 #a17quick button{white-space:nowrap;cursor:pointer}
 #a17bub{position:fixed;right:14px;bottom:110px;width:58px;height:58px;border-radius:50%;border:0;background:#a8c7fa;font-size:26px;z-index:900;box-shadow:0 4px 14px #0008;touch-action:none;display:none}
 #a17bub b{position:absolute;top:-2px;right:-2px;background:#dc362e;color:#fff;border-radius:12px;font-size:12px;padding:1px 6px}
+#chatApp .modal-body,#chatApp .chat-pane,#chatApp #chat-box,#a17quick{min-width:0;max-width:100%;box-sizing:border-box}
+#chatApp .modal-body{overflow:hidden!important}
+#chatApp .chat-controls{gap:4px!important;width:100%}
+#chatApp .chat-controls button{flex:none!important;width:auto!important;margin:0!important;padding:9px!important}
+#chatApp #messageInput{flex:1 1 0!important;width:0!important;min-width:0!important;margin:0!important;padding:11px 14px!important;font-size:16px!important}
 </style>
 <script>
 (()=>{
