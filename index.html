@@ -367,7 +367,7 @@ html,body{overflow:hidden;overscroll-behavior:none}
     <button class="nav more" onclick="openModal('storageApp')">☁️<span>Drive</span></button>
     <button class="nav more" onclick="openModal('recModal')">🎬<span>Recorder</span></button>
     <button class="nav more" onclick="openBrowser()">🌐<span>Browser</span></button>
-    <button class="nav more" onclick="window.open('/linux','_blank','noopener')">🐧<span>Linux</span></button>
+    <button class="nav more" onclick="openLinux()">🐧<span>Linux</span></button>
     <button class="nav more" onclick="openBooks()">📚<span>Books</span></button>
     <button class="nav more" onclick="openWallet()">💰<span>Wallet</span></button>
     <button class="nav more" onclick="openModal('localMusicApp')">🎵<span>Music</span></button>
@@ -400,7 +400,7 @@ html,body{overflow:hidden;overscroll-behavior:none}
       <div class="tile-app" onclick="openModal('storageApp')"><i>☁️</i>Drive</div>
       <div class="tile-app" onclick="openModal('recModal')"><i>🎬</i>Recorder</div>
       <div class="tile-app" onclick="openBrowser()"><i>🌐</i>Browser</div>
-      <div class="tile-app" onclick="window.open('/linux','_blank','noopener')"><i>🐧</i>Linux</div>
+      <div class="tile-app" onclick="openLinux()"><i>🐧</i>Linux</div>
       <div class="tile-app" onclick="openBooks()"><i>📚</i>Books</div>
       <div class="tile-app" onclick="openWallet()"><i>💰</i>Wallet</div>
       <div class="tile-app" onclick="openModal('localMusicApp')"><i>🎵</i>Local MP3</div>
@@ -3789,6 +3789,20 @@ Y('ytChips').onclick=e=>{ const c=e.target.closest('.ytChip'); if(!c) return; if
 Y('ytNav').onclick=e=>{ const b=e.target.closest('button'); if(b){ Y('ytQ').value=''; tab(b.dataset.t); } };
 Y('ytHome').onclick=()=>{ Y('ytQ').value=''; tab('home'); };
 Y('ytGo').onclick=()=>search(); Y('ytQ').addEventListener('keydown',e=>{ if(e.key==='Enter') search(); });
+ // search history dropdown with permanent remove
+ const hb=document.createElement('div'); hb.hidden=true; hb.style.cssText='position:absolute;top:100%;left:0;right:0;margin-top:4px;background:#212121;border:1px solid #303030;border-radius:12px;z-index:30;max-height:60vh;overflow-y:auto;color:#fff';
+ Y('ytSearch').style.position='relative'; Y('ytSearch').append(hb); Y('ytQ').autocomplete='off';
+ const showH=()=>{ const t=Y('ytQ').value.trim().toLowerCase(), L=S.rec.filter(q=>q.toLowerCase().includes(t)); hb.hidden=!L.length;
+  hb.innerHTML=L.map(q=>'<div data-h="'+E(q)+'" style="display:flex;align-items:center;gap:10px;padding:4px 6px 4px 14px;cursor:pointer"><span>🕘</span><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+E(q)+'</span><button type="button" aria-label="Remove from history" style="background:none;border:0;color:#aaa;font-size:18px;padding:8px 12px;cursor:pointer">✕</button></div>').join(''); };
+ hb.onmousedown=e=>e.preventDefault();
+ hb.onclick=e=>{ const r=e.target.closest('[data-h]'); if(!r) return; const q=r.dataset.h;
+  if(e.target.closest('button')){ S.rec=S.rec.filter(x=>x!==q); localStorage.setItem('ytRecent',JSON.stringify(S.rec)); r.remove(); document.querySelectorAll('#ytChips [data-q]').forEach(c=>{ if(c.dataset.q===q) c.remove(); }); if(!hb.children.length) hb.hidden=true; }
+  else { hb.hidden=true; Y('ytQ').blur(); search(q); } };
+ ['focus','click','input'].forEach(v=>Y('ytQ').addEventListener(v,showH));
+ Y('ytQ').addEventListener('blur',()=>{ hb.hidden=true; });
+ Y('ytQ').addEventListener('keydown',e=>{ if(e.key==='Enter'||e.key==='Escape') hb.hidden=true; });
+ Y('ytGo').addEventListener('click',()=>{ hb.hidden=true; });
+
 Y('ytAccBox').onclick=()=>{ if(tokenOk()&&S.me) accMenu(); else signIn(); };
 document.addEventListener('click',e=>{ const m=Y('ytMenu'); if(m&&!m.hidden&&!e.target.closest('#ytMenu')&&!e.target.closest('#ytAccBox')) m.hidden=true; });
 document.addEventListener('keydown',e=>{ if(S.tab!=='shorts'||!Y('ytSh')||Y('ytApp').style.display!=='flex'||/INPUT|TEXTAREA/.test((e.target||{}).tagName||'')) return; if(e.key==='ArrowDown'||e.key==='ArrowUp'){ e.preventDefault(); Y('ytSh').scrollBy({top:(e.key==='ArrowDown'?1:-1)*Y('ytSh').clientHeight,behavior:'smooth'}); } });
@@ -3800,6 +3814,74 @@ function ytOpen(){ if(!S.started){ S.started=true; restoreTok(); paintAcc(); if(
 const _o=openModal; openModal=function(id){ _o(id); if(id==='ytApp') ytOpen(); };
 const _c=closeModal; closeModal=function(id){ if(id==='ytApp'){ stopShorts(); Y('ytBody').innerHTML=''; } _c(id); };
 paintAcc();
+})();
+
+/* ===== Remote: control the HP OS handheld from here (arrow keys, keyboard, Wi-Fi, Bluetooth, YouTube) ===== */
+(function(){
+const R=id=>document.getElementById(id);
+const E=t=>String(t==null?'':t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const css=document.createElement('style'); css.textContent=`
+#remoteApp .modal-body{padding:8px 10px;overflow-y:auto}
+#rm{max-width:520px;margin:0 auto}
+.rmSt{background:#1b2230;border-radius:10px;padding:10px 12px;font-size:13px;line-height:1.5;margin-bottom:8px}
+#rmTabs{display:flex;gap:4px;margin-bottom:10px;overflow-x:auto}#rmTabs span{flex:none;background:#222b3d;border-radius:14px;padding:7px 12px;font-size:13px;cursor:pointer;white-space:nowrap}#rmTabs span.on{background:#2d6cdf;color:#fff}
+.rmPad{display:grid;grid-template-columns:repeat(3,76px);grid-template-rows:repeat(3,76px);gap:8px;justify-content:center;margin:14px 0}
+.rmB{background:#243049;color:#fff;border:0;border-radius:14px;font-size:26px;cursor:pointer;user-select:none;touch-action:manipulation}.rmB:active{background:#2d6cdf}.rmB.ok{background:#2d6cdf;font-size:20px;font-weight:700;border-radius:50%}
+.rmRow{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:8px 0}.rmRow .rmB{width:76px;height:50px;font-size:16px}
+.rmNet{display:flex;justify-content:space-between;padding:9px 8px;border-bottom:1px solid #ffffff14;cursor:pointer;font-size:14px}.rmNet:hover{background:#ffffff0d}
+#rm input[type=text],#rm input[type=password]{width:100%;margin:4px 0;padding:10px;font-size:16px;border-radius:8px;border:1px solid #33415f;background:#0b0e14;color:#fff}
+.rmHint{font-size:12px;color:#9aa6bd;margin:6px 0}.rmYt{display:flex;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid #ffffff14}.rmYt img{width:96px;height:54px;object-fit:cover;border-radius:6px;background:#222;flex:none}.rmYt b{font-size:13px;display:block;line-height:1.3}.rmYt small{color:#9aa6bd}
+`;
+document.head.append(css);
+const body=document.createElement('div'); body.id='rm';
+body.innerHTML=`<div class="rmSt" id="rmSt">Checking the handheld…</div>
+<div id="rmTabs"><span data-t="c" class="on">🎮 Control</span><span data-t="k">⌨️ Keyboard</span><span data-t="w">📶 Wi‑Fi</span><span data-t="b">🔵 Bluetooth</span><span data-t="y">▶️ YouTube</span></div>
+<div id="rmC"><div class="rmPad"><span></span><button class="rmB" data-k="up">▲</button><span></span><button class="rmB" data-k="left">◀</button><button class="rmB ok" data-k="ok">OK</button><button class="rmB" data-k="right">▶</button><span></span><button class="rmB" data-k="down">▼</button><span></span></div>
+<div class="rmRow"><button class="rmB" data-k="back">↩ Back</button><button class="rmB" data-k="home">🏠 Home</button><button class="rmB" data-k="menu">☰ Menu</button></div>
+<div class="rmRow"><button class="rmB" data-k="prev">⏮</button><button class="rmB" data-k="play">⏯</button><button class="rmB" data-k="next">⏭</button></div>
+<div class="rmRow"><button class="rmB" data-k="voldown">🔉</button><button class="rmB" data-k="mute">🔇</button><button class="rmB" data-k="volup">🔊</button></div>
+<div class="rmHint" style="text-align:center">On a laptop you can also use the arrow keys, Enter (OK) and Esc (Back).</div></div>
+<div id="rmK" hidden><div class="rmHint">Type here and it is typed into the box that is selected on the handheld.</div><input type="text" id="rmTx" placeholder="Type text for the handheld" autocomplete="off"/><div class="rmRow"><button class="rmB" id="rmTxS" style="width:auto;padding:0 18px">Send text</button><button class="rmB" data-k="del">⌫ Delete</button><button class="rmB" data-k="enter">↵ Enter</button></div></div>
+<div id="rmW" hidden><div class="rmHint" id="rmWc"></div><div class="rmRow" style="justify-content:flex-start"><button class="rmB" id="rmWs" style="width:auto;padding:0 14px;height:40px">🔍 Scan on handheld</button></div><div id="rmWl"></div><input type="text" id="rmSs" placeholder="Wi‑Fi name (SSID)" autocomplete="off" autocapitalize="off"/><input type="password" id="rmPw" placeholder="Wi‑Fi password" autocomplete="off"/><label class="rmHint"><input type="checkbox" id="rmPwS"/> Show password</label><div class="rmRow"><button class="rmB" id="rmWsend" style="width:auto;padding:0 18px;background:#2d6cdf">Send to handheld</button></div><div class="rmHint">The handheld must already be online to get this. If the new Wi‑Fi does not work, it goes back to the old one by itself. The password is not saved on the website; it is deleted as soon as the handheld takes it.</div></div>
+<div id="rmB" hidden><div class="rmHint" id="rmBc"></div><div class="rmRow" style="justify-content:flex-start"><button class="rmB" id="rmBs" style="width:auto;padding:0 14px;height:40px">🔍 Scan for speakers</button><button class="rmB" id="rmBd" style="width:auto;padding:0 14px;height:40px">Disconnect</button></div><div id="rmBl"></div><div class="rmHint">Put your Bluetooth speaker in pairing mode first, then scan and tap its name.</div></div>
+<div id="rmY" hidden><div style="display:flex;gap:6px"><input type="text" id="rmYq" placeholder="Search YouTube" style="margin:0"/><button class="rmB" id="rmYs" style="width:60px;height:auto;font-size:18px">🔍</button></div><div class="rmHint">🎧 Audio plays on your Bluetooth speaker. 🎬 Video is shown small on the handheld screen, with no sound.</div><div id="rmYl"></div><div class="rmRow"><button class="rmB" id="rmYstop" style="width:auto;padding:0 18px">⏹ Stop on handheld</button></div></div>`;
+mkApp('remoteApp','HP OS Remote','🎮','Remote',body);
+const S={tab:'c',online:false,st:null,tmr:null};
+const hdr=()=>({'x-token':localStorage.getItem('token')||'','Content-Type':'application/json'});
+async function rapi(path,body){ try{ const r=await fetch(path,{method:body===undefined?'GET':'POST',headers:hdr(),body:body===undefined?undefined:JSON.stringify(body)}); const j=await r.json().catch(()=>({})); if(!r.ok) return {error:j.error||('Error '+r.status)}; return j; }catch(e){ return {error:'No connection'}; } }
+async function send(ev,quiet){ const j=await rapi('/api/remote/send',ev); if(j.error){ toast('⚠️ '+j.error); return false; } if(!j.online&&!quiet) toast('The handheld looks offline'); return true; }
+function paint(){
+  const st=S.st, b=R('rmSt');
+  if(!S.online){ b.innerHTML='🔴 <b>Handheld offline.</b> Turn it on and connect it to Wi‑Fi.'; }
+  else { const w=st&&st.wifi, bt=st&&st.bt; b.innerHTML='🟢 <b>Handheld online</b>'+(st&&st.battery>=0?' · 🔋 '+st.battery+'%':'')+(w&&w.ssid?' · 📶 '+E(w.ssid):'')+(bt&&bt.name?' · 🔵 '+E(bt.name):'')+(st&&st.now&&st.now.title?'<br>🎵 '+E(st.now.title)+' ('+E(st.now.state)+')':'')+(st&&st.screen?'<br><span style="color:#9aa6bd">Screen: '+E(st.screen)+'</span>':''); }
+  const w=st&&st.wifi; R('rmWc').innerHTML=w?('Now: '+(w.ok?'✅ connected to <b>'+E(w.ssid)+'</b>'+(w.ip?' ('+E(w.ip)+')':''):'❌ not connected')+(w.msg?' · '+E(w.msg):'')):'No Wi‑Fi report from the handheld yet.';
+  R('rmWl').innerHTML=((w&&w.scan)||[]).map(n=>'<div class="rmNet" data-ssid="'+E(n.ssid)+'"><span>'+(n.sec?'🔒 ':'')+E(n.ssid||'(hidden)')+'</span><small>'+n.rssi+' dBm</small></div>').join('');
+  const bt=st&&st.bt; R('rmBc').innerHTML=bt?('Now: '+(bt.ok?'✅ connected to <b>'+E(bt.name)+'</b>':'❌ not connected')+(bt.msg?' · '+E(bt.msg):'')):'No Bluetooth report from the handheld yet.';
+  R('rmBl').innerHTML=((bt&&bt.scan)||[]).map(n=>'<div class="rmNet" data-bt="'+E(n)+'"><span>🔊 '+E(n)+'</span><small>connect</small></div>').join('');
+}
+async function refresh(){ const j=await rapi('/api/remote/state'); if(j.error){ R('rmSt').innerHTML='⚠️ '+E(j.error); return; } S.online=j.online; S.st=j.status; paint(); }
+function tab(t){ S.tab=t; document.querySelectorAll('#rmTabs span').forEach(s=>s.classList.toggle('on',s.dataset.t===t)); for(const [k,id] of Object.entries({c:'rmC',k:'rmK',w:'rmW',b:'rmB',y:'rmY'})) R(id).hidden=k!==t; }
+R('rmTabs').onclick=e=>{ const s=e.target.closest('span'); if(s) tab(s.dataset.t); };
+// arrow buttons: hold to repeat
+let rep=null; const stopRep=()=>{ clearInterval(rep); rep=null; };
+R('rm').addEventListener('pointerdown',e=>{ const b=e.target.closest('[data-k]'); if(!b) return; const k=b.dataset.k; send({type:'key',key:k},true); if(['up','down','left','right','volup','voldown','del'].includes(k)){ stopRep(); rep=setInterval(()=>send({type:'key',key:k},true),260); } });
+['pointerup','pointerleave','pointercancel'].forEach(ev=>R('rm').addEventListener(ev,stopRep));
+document.addEventListener('keydown',e=>{ if(R('remoteApp').style.display!=='flex'||S.tab!=='c'||/INPUT|TEXTAREA/.test((e.target||{}).tagName||'')) return; const m={ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',Enter:'ok',Escape:'back',Backspace:'back'}[e.key]; if(m){ e.preventDefault(); send({type:'key',key:m},true); } });
+R('rmTxS').onclick=async()=>{ const t=R('rmTx').value; if(t&&await send({type:'text',text:t})) { R('rmTx').value=''; toast('⌨️ Sent'); } };
+R('rmWs').onclick=async()=>{ if(await send({type:'wifiscan'})) toast('Scanning… the list appears in a few seconds'); };
+R('rmWl').onclick=e=>{ const n=e.target.closest('[data-ssid]'); if(n){ R('rmSs').value=n.dataset.ssid; R('rmPw').focus(); } };
+R('rmPwS').onchange=()=>{ R('rmPw').type=R('rmPwS').checked?'text':'password'; };
+R('rmWsend').onclick=async()=>{ const ssid=R('rmSs').value.trim(), pass=R('rmPw').value; if(!ssid) return toast('Type the Wi‑Fi name'); if(await send({type:'wifi',ssid,pass})){ R('rmPw').value=''; toast('📶 Sent. Watch the status on top.'); } };
+R('rmBs').onclick=async()=>{ if(await send({type:'bt',action:'scan'})) toast('Scanning for speakers…'); };
+R('rmBd').onclick=async()=>{ if(await send({type:'bt',action:'disconnect'})) toast('Disconnecting…'); };
+R('rmBl').onclick=async e=>{ const n=e.target.closest('[data-bt]'); if(n&&await send({type:'bt',action:'connect',name:n.dataset.bt})) toast('Connecting to '+n.dataset.bt+'…'); };
+async function ysearch(){ const q=R('rmYq').value.trim(); if(!q) return; R('rmYl').innerHTML='<div class="rmHint">Searching…</div>'; let j; try{ j=await (await fetch('/api/ytx/search?'+new URLSearchParams({q}),{headers:{Authorization:'Bearer '+(localStorage.getItem('token')||'')}})).json(); }catch(e){ j={error:'No connection'}; }
+  if(j.error){ R('rmYl').innerHTML='<div class="rmHint">⚠️ '+E(j.error)+'</div>'; return; }
+  R('rmYl').innerHTML=(j.items||[]).slice(0,12).map(v=>'<div class="rmYt"><img src="'+E(v.img)+'" alt=""><div style="flex:1;min-width:0"><b>'+E(v.title)+'</b><small>'+E(v.by)+'</small></div><div style="display:flex;flex-direction:column;gap:4px"><button class="rmB" style="width:60px;height:34px;font-size:15px" data-yt="'+E(v.id)+'" data-m="audio" data-t="'+E(v.title)+'">🎧</button><button class="rmB" style="width:60px;height:34px;font-size:15px" data-yt="'+E(v.id)+'" data-m="video" data-t="'+E(v.title)+'">🎬</button></div></div>').join('')||'<div class="rmHint">Nothing found.</div>'; }
+R('rmYs').onclick=ysearch; R('rmYq').addEventListener('keydown',e=>{ if(e.key==='Enter') ysearch(); });
+R('rmYl').onclick=async e=>{ const b=e.target.closest('[data-yt]'); if(b&&await send({type:'yt',id:b.dataset.yt,mode:b.dataset.m,title:b.dataset.t})) toast((b.dataset.m==='audio'?'🎧 Audio':'🎬 Video')+' sent to the handheld'); };
+R('rmYstop').onclick=()=>send({type:'stop'});
+const _o=openModal; openModal=function(id){ _o(id); if(id==='remoteApp'){ refresh(); clearInterval(S.tmr); S.tmr=setInterval(()=>{ if(R('remoteApp').style.display==='flex') refresh(); else { clearInterval(S.tmr); S.tmr=null; stopRep(); } },2000); } };
 })();
 
 /* ===== TV mode + QR / code sign-in ===== */
@@ -4862,6 +4944,49 @@ body.prepend(bar); TABS.forEach(([k])=>body.append(panes[k]));
 if(admin) body.prepend(admin);
 let first='look'; try{ first=localStorage.getItem('stTab')||'look'; }catch(e){} if(!panes[first]) first='look'; show(first);
 })();
+</script>
+<script>
+/* Festival greetings. Test any one with ?fest=diwali. Moving-date festivals: add new dates every year. */
+(function(){
+const F={
+ newyear:['Happy New Year! 🎉',['🎉','✨','🎊'],['12-31','01-01']],
+ sankranti:['Happy Makar Sankranti! 🪁',['🪁'],['2027-01-15'],1],
+ republic:['Happy Republic Day! 🇮🇳',['🇮🇳'],['01-26']],
+ shivratri:['Happy Maha Shivratri! 🔱',['🔱','🌿'],['2027-03-06']],
+ eid:['Eid Mubarak! 🌙',['🌙','⭐'],['2027-03-10','2027-05-17']],
+ holi:['Happy Holi! 🎨',['🔴','🟡','🟢','🟣','🔵'],['2027-03-23']],
+ gudi:['Happy Gudi Padwa! 🚩',['🌼','🚩'],['2027-04-07']],
+ ramnavami:['Happy Ram Navami! 🏹',['🌸','🏹'],['2027-04-15']],
+ freedom:['Happy Independence Day! 🇮🇳',['🇮🇳'],['08-15']],
+ rakhi:['Happy Raksha Bandhan! 🎁',['🎁','🌸'],['2027-08-17']],
+ janmashtami:['Happy Janmashtami! 🦚',['🦚','🪈'],['2027-08-25']],
+ ganesh:['Ganpati Bappa Morya! 🐘',['🌺','🐘'],['2027-09-04']],
+ dussehra:['Happy Dussehra! 🏹',['🏹','🌼'],['2027-10-09']],
+ diwali:['Happy Diwali! 🪔',['🪔','🎆','✨'],['2027-10-29'],1],
+ christmas:['Merry Christmas! 🎅',['❄','❅','❆'],['12-24','12-25','12-26']]
+};
+const d=new Date(), p=n=>String(n).padStart(2,'0'), md=p(d.getMonth()+1)+'-'+p(d.getDate()), full=d.getFullYear()+'-'+md;
+const k=new URLSearchParams(location.search).get('fest')||Object.keys(F).find(k=>F[k][2].includes(md)||F[k][2].includes(full));
+const f=F[k]; if(!f) return;
+const s=document.createElement('style');
+s.textContent='.fx{position:fixed;z-index:600;pointer-events:none;color:#fff}.fx.drop{top:-40px;animation:fxd linear infinite}.fx.up{animation-direction:reverse}@keyframes fxd{to{transform:translate(30px,110vh) rotate(360deg)}}#santa{top:12%;left:0;font-size:44px;white-space:nowrap;animation:fxs 14s linear infinite}@keyframes fxs{from{transform:translateX(110vw)}to{transform:translateX(-260px)}}#festBar{position:fixed;z-index:601;top:calc(env(safe-area-inset-top,0px) + 8px);left:50%;transform:translateX(-50%);background:#b3261e;color:#fff;border-radius:24px;padding:8px 8px 8px 18px;font-weight:bold;white-space:nowrap;box-shadow:0 6px 20px #0008}#festBar button{background:none;border:0;color:#fff;font-size:16px;margin-left:8px;cursor:pointer}@media(prefers-reduced-motion:reduce){.fx{display:none}}';
+document.head.append(s);
+const all=[], add=(c,t)=>{ const e=document.createElement('div'); e.className=c; e.textContent=t; document.body.append(e); all.push(e); return e; };
+for(let i=0;i<28;i++){ const e=add('fx drop'+(f[3]&&k==='sankranti'?' up':''),f[1][i%f[1].length]); e.style.left=Math.random()*100+'vw'; e.style.fontSize=12+Math.random()*16+'px'; e.style.animationDuration=6+Math.random()*8+'s'; e.style.animationDelay=-Math.random()*12+'s'; }
+if(k==='christmas') add('fx','🦌🦌🛷🎅').id='santa';
+const b=add('',f[0]); b.id='festBar'; const x=document.createElement('button'); x.textContent='✕'; x.setAttribute('aria-label','Close festival effects'); x.onclick=()=>all.forEach(e=>e.remove()); b.append(x);
+})();
+</script>
+<script>
+/* Linux opens inside the app. Closing only hides it, so it keeps running. */
+function openLinux(){
+ let w=document.getElementById('linuxApp');
+ if(!w){ w=document.createElement('div'); w.id='linuxApp'; w.className='modal';
+  w.innerHTML='<div class="modal-header"><h3>🐧 Linux</h3><button class="close-btn">Close</button></div><iframe src="/linux" title="Linux" allow="cross-origin-isolated; clipboard-read; clipboard-write" style="flex:1;border:0;width:100%;background:#000"></iframe>';
+  w.querySelector('button').onclick=()=>{ w.style.display='none'; };
+  document.body.append(w); }
+ w.style.display='flex';
+}
 </script>
 </body>
 </html>
