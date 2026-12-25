@@ -5008,5 +5008,54 @@ function openLinux(){
  w.style.display='flex';
 }
 </script>
+<style id="a17">
+#callScreen{background:linear-gradient(#17233a,#0b0f17)!important}
+#callHead{justify-content:center!important;text-align:center;position:relative;padding-top:32px!important}
+#callHead .close-btn{position:absolute;right:14px;top:14px}
+#callTitle{font-size:30px!important;font-weight:500}
+#tiles .tile{border-radius:28px!important;background:#1b2740!important;border:0!important}
+#tiles .av{width:112px;height:112px;border-radius:50%;background:#a8c7fa;display:flex;align-items:center;justify-content:center;font-size:56px}
+#tiles .tile.vid .av{display:none}
+#ctrls{display:grid!important;grid-template-columns:repeat(3,76px);justify-content:center;gap:14px!important;padding:20px 12px calc(20px + env(safe-area-inset-bottom))!important;background:#141b2b;border-radius:32px 32px 0 0}
+#ctrls .cb{width:76px!important;height:64px!important;border-radius:32px!important;border:0!important;background:#2a3550!important;font-size:24px;transition:border-radius .2s}
+#ctrls .cb.on{background:#d3e3fd!important;border-radius:18px!important}
+#ctrls .cb.end{grid-column:1/-1;width:100%!important;background:#dc362e!important}
+#chatApp .citem{border-radius:28px!important;padding:14px 16px!important;border:0!important;margin-bottom:4px}
+#chatApp .citem.active{background:#004a77!important;color:#c2e7ff!important}
+#chat-box{border:0!important;border-radius:28px!important;background:#111418!important;gap:6px!important}
+#chatApp .bubble{border-radius:22px!important;padding:10px 16px!important;font-size:15px!important;border:0!important}
+#chatApp .my-msg .bubble{background:#0b57d0!important;color:#fff!important;border-bottom-right-radius:6px!important}
+#chatApp .other-msg .bubble{background:#282c33!important;border-bottom-left-radius:6px!important}
+#messageInput{border-radius:28px!important;padding:13px 18px!important}
+#a17find,#a17quick button{border:0;border-radius:24px;background:#282c33;color:#e3e3e3;padding:9px 16px}
+#a17find{margin-top:8px;width:100%;box-sizing:border-box}
+#a17quick{display:flex;gap:6px;overflow-x:auto;flex:none;padding-bottom:6px}
+#a17quick button{white-space:nowrap;cursor:pointer}
+#a17bub{position:fixed;right:14px;bottom:110px;width:58px;height:58px;border-radius:50%;border:0;background:#a8c7fa;font-size:26px;z-index:900;box-shadow:0 4px 14px #0008;touch-action:none;display:none}
+#a17bub b{position:absolute;top:-2px;right:-2px;background:#dc362e;color:#fff;border-radius:12px;font-size:12px;padding:1px 6px}
+</style>
+<script>
+(()=>{
+  const box=document.getElementById('chat-box'), app=document.getElementById('chatApp');
+  if(!box||!app) return;
+  const find=document.createElement('input'); find.id='a17find'; find.placeholder='Search this chat';
+  box.before(find);
+  const filter=()=>{ const q=find.value.toLowerCase(); box.querySelectorAll('.msg-wrapper').forEach(m=>{ const t=m.querySelector('.bubble').textContent.toLowerCase(); m.style.display=t.includes(q)?'':'none'; }); };
+  find.oninput=filter; new MutationObserver(filter).observe(box,{childList:true});
+  const quick=document.createElement('div'); quick.id='a17quick';
+  ['OK 👍','On my way','Call you later','Where are you?','Thanks'].forEach(t=>{ const b=document.createElement('button'); b.textContent=t; b.onclick=()=>{ const i=document.getElementById('messageInput'), draft=i.value; i.value=t; sendMessage(); i.value=draft; }; quick.append(b); });
+  document.getElementById('typingNotice').after(quick);
+  const bub=document.createElement('button'); bub.id='a17bub'; bub.title='Open messages'; document.body.append(bub);
+  let start=null, moved=false;
+  bub.onpointerdown=e=>{ start=[e.clientX-bub.offsetLeft,e.clientY-bub.offsetTop,e.clientX,e.clientY]; moved=false; bub.setPointerCapture(e.pointerId); };
+  bub.onpointermove=e=>{ if(!start) return; if(Math.hypot(e.clientX-start[2],e.clientY-start[3])>6) moved=true; if(!moved) return;
+    bub.style.left=Math.max(0,Math.min(innerWidth-58,e.clientX-start[0]))+'px'; bub.style.top=Math.max(0,Math.min(innerHeight-58,e.clientY-start[1]))+'px'; bub.style.right=bub.style.bottom='auto'; };
+  bub.onpointerup=bub.onpointercancel=()=>{ start=null; };
+  bub.onclick=()=>{ if(moved) return; app.style.display='flex'; switchChat(cur); };
+  let last='';
+  setInterval(()=>{ const n=Object.values(unread).reduce((a,b)=>a+b,0), show=!!me&&getComputedStyle(app).display==='none';
+    bub.style.display=show?'block':'none'; const h='💬'+(n?'<b>'+n+'</b>':''); if(h!==last) bub.innerHTML=last=h; },700);
+})();
+</script>
 </body>
 </html>

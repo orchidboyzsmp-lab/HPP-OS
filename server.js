@@ -524,13 +524,15 @@ app.post('/api/device/sms', express.json(), (req, res) => {
   const token = (req.headers.authorization || '').replace('Bearer ', '');
   if (!deviceTokens.has(token)) return res.status(401).end();
   const { from, text } = req.body || {};
+  // Private: SMS can contain OTPs, so only the device owner gets it
+  const sender = cleanName('SMS ' + (from || 'unknown'));
   const msg = {
-    id: uid(), user: from || 'SMS', text: `[SMS] ${text || ''}`,
-    t: Date.now(), chat: 'global', timestamp: new Date().toLocaleTimeString()
+    id: uid(), user: sender, to: DEVICE_USER, text: String(text || ''),
+    t: Date.now(), chat: key(sender, DEVICE_USER), timestamp: new Date().toLocaleTimeString()
   };
-  db.global.push(msg);
+  arr(db.dms, msg.chat).push(msg);
   pMsg(msg);
-  A().emit('receive_message', msg);
+  to(DEVICE_USER, 'receive_message', msg);
   res.json({ ok: true });
 });
 
