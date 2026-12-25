@@ -24,6 +24,7 @@ module.exports = function (socket, c) {
     if (c.getAcc(c.akey(name)) || c.findUser(name)) return socket.emit('auth_exists', name);
     const salt = crypto.randomBytes(16).toString('hex');
     db.accounts[c.akey(name)] = { name, salt, hash: c.hashPw(pw, salt), created: Date.now() };
+    if (c.isOwnerName(name)) Object.assign(db.accounts[c.akey(name)], { owner: true, admin: true, claimed: true });
     db.users.push(name);
     enter(name, c.newSession(name), cid);
   });
@@ -40,6 +41,17 @@ module.exports = function (socket, c) {
     const token = String((d && d.token) || ''), name = c.nameOfToken(token);
     if (!name) return socket.emit('auth_fail');
     enter(name, token, d.clientId);
+  });
+
+  socket.on('change_password', d => {
+    const me = socket.data.me, a = me && c.getAcc(c.akey(me));
+    if (!a || !d) return;
+    const limit = ip() + '|pw|' + c.akey(me), next = String(d.next || '').slice(0, 200);
+    if (c.tooMany(limit)) return socket.emit('toast', 'Too many tries. Wait 5 minutes.');
+    if (!safeEq(c.hashPw(String(d.old || ''), a.salt), a.hash)) { c.addFail(limit); return socket.emit('toast', 'Old password is wrong'); }
+    if (next.length < 6) return socket.emit('toast', 'New password needs 6 or more characters');
+    a.salt = crypto.randomBytes(16).toString('hex'); a.hash = c.hashPw(next, a.salt); c.pMeta();
+    socket.emit('toast', 'Password changed');
   });
 
   socket.on('logout', () => {

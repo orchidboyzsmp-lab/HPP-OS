@@ -374,17 +374,16 @@ function autoBan(name, cid) {
   return banUser(name, [], cid ? [cid] : [], STRIKE_SEC[Math.min(n, 3) - 1], 'Auto-ban: abusive language (offence ' + n + ')', 'AutoMod');
 }
 
-const OWNER_DEFAULT_PASS = process.env.OWNER_PASS || 'Harsh@8118198!';
+// No password in the code. The first sign-up with OWNER_NAME becomes the permanent owner.
 function seedAdmin() {
   const k = akey(OWNER_NAME), old = getAcc(k);
-  if (!old || process.env.OWNER_RESET === '1') {
-    const salt = crypto.randomBytes(16).toString('hex');
-    db.accounts[k] = { ...(old || {}), name: OWNER_NAME, salt, hash: hashPw(OWNER_DEFAULT_PASS, salt), admin: true, owner: true, created: (old && old.created) || Date.now() };
-    delete db.accounts[k].google;
-    console.log(old ? 'Owner password RESET to the default. Remove OWNER_RESET from Render now.' : 'Owner account created: ' + OWNER_NAME);
-  } else { old.admin = true; old.owner = true; console.log('Owner account ready: ' + OWNER_NAME); }
-  if (!db.users.includes(OWNER_NAME)) db.users.push(OWNER_NAME);
-  pMeta();
+  if (old && !old.claimed) { // remove the old account that used the password from the code
+    delete db.accounts[k];
+    Object.keys(db.sessions).forEach(h => { if (db.sessions[h] === old.name) delete db.sessions[h]; });
+    db.users = db.users.filter(u => akey(u) !== k);
+    pMeta();
+  }
+  console.log(getAcc(k) ? 'Owner account ready' : 'Owner not claimed yet: sign up as ' + OWNER_NAME + ' now');
 }
 
 let statT = null;
@@ -645,7 +644,7 @@ io.on('connection', socket => {
     }
   });
 
-  require('./core')(socket, { db, crypto, online, io, ipOf, banFor, isAdmin, isOwner, lastN, dmsFor, filesFor, slimF, directory, social, stats, pMeta, pMsg, pMsgDel, cleanName, badName, getAcc, akey, findUser, hashPw, newSession, nameOfToken, tooMany, addFail, isBlocked, key, uid, to });
+  require('./core')(socket, { isOwnerName: n => akey(n) === akey(OWNER_NAME), db, crypto, online, io, ipOf, banFor, isAdmin, isOwner, lastN, dmsFor, filesFor, slimF, directory, social, stats, pMeta, pMsg, pMsgDel, cleanName, badName, getAcc, akey, findUser, hashPw, newSession, nameOfToken, tooMany, addFail, isBlocked, key, uid, to });
 
   // Placeholder for all original socket handlers — your original file already contains them.
   // This merged file preserves your original socket.io logic unchanged.

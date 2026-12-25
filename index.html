@@ -275,6 +275,30 @@ html,body{overflow:hidden;overscroll-behavior:none}
 #lkPad{display:grid;grid-template-columns:repeat(3,72px);gap:14px 22px;justify-content:center}#lkPad button{width:72px;height:72px;border-radius:50%;border:0;background:#1c1c1c;color:#fff;font-size:28px;cursor:pointer}#lkPad button:active{background:#444}
 #lkLinks{display:flex;justify-content:space-between;margin-top:18px}#lkLinks button{background:none;border:0;color:#aaa;font-size:14px;cursor:pointer}
 </style>
+<style>
+/* ---------- fresh look ---------- */
+:root{--bg:#0b0d1a;--pn:#14172b;--bd:#2b3056;--ac:#3b3f73}
+body{background:radial-gradient(900px 600px at 10% -10%,#3b1d6e88,transparent),radial-gradient(800px 600px at 110% 20%,#0e5a7a77,transparent),var(--bg);background-attachment:fixed}
+.btn{border-radius:12px;background:linear-gradient(135deg,#4f46e5,#7c3aed);transition:transform .15s,filter .15s}
+.btn:hover{filter:brightness(1.15)} .btn:active,.tile-app:active{transform:scale(.95)}
+.btn.gray{background:#2a2f52}.btn.green{background:linear-gradient(135deg,#059669,#10b981)}.btn.blue{background:linear-gradient(135deg,#2563eb,#06b6d4)}
+.hero{background:linear-gradient(120deg,#4338ca,#a21caf,#db2777)!important;background-size:200% 200%!important;border-radius:22px!important;padding:18px!important;box-shadow:0 12px 32px #7c3aed55;animation:hue 9s ease infinite alternate}
+@keyframes hue{to{background-position:100% 100%}}
+.tile-app{background:linear-gradient(160deg,#ffffff14,#ffffff05)!important;border:1px solid #ffffff1f!important;border-radius:20px!important;box-shadow:0 6px 18px #0006;transition:transform .15s,border-color .15s}
+.tile-app:hover{transform:translateY(-4px);border-color:#a78bfa!important}
+#side{background:#10132599;backdrop-filter:blur(14px)}
+.nav:focus,.nav:active{color:#c4b5fd}
+.bubble{box-shadow:0 2px 8px #0005}
+.auth-card{border-radius:24px!important;border:1px solid #ffffff22!important;box-shadow:0 20px 60px #7c3aed55}
+@media(prefers-reduced-motion:reduce){.hero{animation:none}}
+</style>
+<script>
+function changePass(){
+ const old=prompt('Your current password'); if(!old) return;
+ const next=prompt('New password (6 or more characters)'); if(!next) return;
+ socket.emit('change_password',{old,next});
+}
+</script>
 </head>
 <body>
 <div id="toast"></div>
@@ -381,6 +405,7 @@ html,body{overflow:hidden;overscroll-behavior:none}
       <span style="display:flex;gap:8px;align-items:center">
         <button class="btn sm green" onclick="addFriendQuick()">➕ Add friend</button>
         <button class="btn sm gray" onclick="openModal('settingsModal')">⚙️</button>
+        <button class="btn sm gray" title="Change password" onclick="changePass()">🔑</button>
         <span id="display-username" onclick="logout()"></span>
       </span>
     </div>
