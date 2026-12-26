@@ -4,7 +4,8 @@ const { pipeline } = require('stream');
 module.exports = (app, c) => {
   const { express, db, nameOfToken, getM, pFile, pFileDel, slimF, io, online } = c;
   const DIR = path.join(process.env.DATA_DIR || __dirname, 'uploads');
-  const QUOTA = 200 * 1024 * 1024, busy = new Map();
+  const QUOTA = 2 * 1024 * 1024 * 1024, busy = new Map(); // 2 GB per person
+  const TOTAL = (+process.env.DRIVE_TOTAL_MB || 400) * 1024 * 1024; // all users together: free MongoDB holds only 512 MB
   const user = req => nameOfToken(req.get('x-token') || req.query.t);
   const gfs = () => { const M = getM(); if (!M) return null; const { GridFSBucket } = require('mongodb'); return new GridFSBucket(c.getDb(), { bucketName: 'blobs' }); };
   const used = n => db.files.filter(f => f.uploader === n).reduce((s, f) => s + (f.size || 0), 0);
@@ -18,6 +19,7 @@ module.exports = (app, c) => {
       const id = String(req.get('x-upload') || '').replace(/\W/g, '').slice(0, 40), i = +req.get('x-index'), total = +req.get('x-total'), size = +req.get('x-size');
       if (!id || !(total > 0) || !(i >= 0 && i < total) || !Buffer.isBuffer(req.body)) return res.status(400).json({ error: 'Bad upload' });
       if (used(n) + size > QUOTA) return res.status(413).json({ error: 'Your Drive is full' });
+      if (db.files.reduce((s, f) => s + (f.disk ? f.size || 0 : 0), 0) + size > TOTAL) return res.status(413).json({ error: 'Server storage is full' });
       const tmp = path.join(os.tmpdir(), 'up_' + Buffer.from(n).toString('hex') + '_' + id);
       const next = busy.get(tmp) || 0;
       if (i === 0) fs.writeFileSync(tmp, req.body);
