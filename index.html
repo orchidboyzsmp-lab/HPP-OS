@@ -5277,19 +5277,19 @@ document.addEventListener('keydown',e=>{ const k=['ArrowRight','ArrowDown','Arro
 const Q=app('xDrive','City Drive 3D','🏎️',`<style>#xDrive .modal-body{padding:0}#xDrive .modal-body>div{height:100%}
 .dv{position:relative;height:100%;min-height:0;overflow:hidden;background:#0b1020;color:#fff;touch-action:none;user-select:none;-webkit-user-select:none}
 .dv canvas.g{width:100%;height:100%;display:block}.dv button{border:0;color:#fff;background:#ffffff26;border-radius:14px;font:bold 16px sans-serif;padding:12px 16px;touch-action:none}
-.dm{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:10px;padding:16px;background:linear-gradient(#0000 40%,#000c)}
+.dm .cars{flex-wrap:nowrap!important;overflow-x:auto;max-width:100%;justify-content:flex-start!important}.dm .cars button{flex:none;background:linear-gradient(#334155,#0f172a);border:2px solid #fbbf2466}.dv .go{box-shadow:0 5px 0 #9a3412}.map{position:absolute;inset:0;display:none;background:#000d;z-index:5}.map canvas{width:100%;height:100%;object-fit:contain}.boom{position:absolute;inset:0;display:none;background:radial-gradient(#fde047,#dc2626cc,#0000);z-index:4}.fs{position:absolute;right:8px;bottom:8px;z-index:3}.dh~.fs{bottom:auto;right:130px;top:8px}.dm{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:10px;padding:16px;background:linear-gradient(#0000 40%,#000c)}
 .dm .row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}.dm h2{font-size:20px}@media(max-height:500px){.dv .dm{gap:5px;padding:8px}.dv .dm button{padding:8px 14px}.dv .dm .go{padding:9px 48px}}.dv .go{background:#f97316;font-size:22px;padding:14px 56px}
 .dh{position:absolute;inset:0;display:none;pointer-events:none}.dh button,.dh canvas{position:absolute;pointer-events:auto}.dh button.on{background:#f97316}</style>
 <div class="dv"><canvas class="g"></canvas>
 <div class="dh"><button data-k="l" style="left:10px;bottom:14px;width:74px;height:74px;font-size:30px">◀</button><button data-k="r" style="left:94px;bottom:14px;width:74px;height:74px;font-size:30px">▶</button>
 <button data-k="gas" style="right:10px;bottom:14px;width:70px;height:110px">⏫<br>ACC</button><button data-k="brk" style="right:90px;bottom:14px;width:70px;height:74px">⏬<br>BRK</button><button data-k="hand" style="right:10px;bottom:134px;width:70px">🅿️ HB</button>
 <canvas class="sp" width="150" height="150" style="right:8px;top:8px;width:110px;height:110px"></canvas>
-<button class="hn" style="right:90px;bottom:96px">📣</button><button class="vc" style="left:10px;top:64px">🎤</button><div style="position:absolute;left:68px;top:70px;font-weight:700;text-shadow:0 1px 3px #000"><span class="net"></span> <span class="score"></span></div><button class="tk" hidden style="left:50%;transform:translateX(-50%);bottom:110px">💬</button><button class="pl" hidden style="left:50%;transform:translateX(-50%);top:60px">✈️</button><button class="pz" style="left:10px;top:10px">⏸</button><button class="cm" style="left:68px;top:10px">📷</button><button class="gy" style="left:126px;top:10px">📱 Tilt</button></div>
-<div class="dm"><h2 style="margin:0">CITY DRIVE 3D</h2><div class="info"></div><div class="row cars"></div><div class="row"><select class="md" style="padding:8px;border-radius:10px"><option value="city">🏙️ City and stunt park</option><option value="soccer">⚽ Car soccer arena</option></select><select class="rg" style="padding:8px;border-radius:10px"><option value="30">🎤 Voice range: near</option><option value="60" selected>🎤 Voice range: medium</option><option value="150">🎤 Voice range: far</option></select></div><button class="go">Loading…</button><button class="rs" style="display:none">Resume</button></div></div>`);
+<button class="hn" style="right:90px;bottom:96px">📣</button><button class="vc" style="left:10px;top:64px">🎤</button><div style="position:absolute;left:68px;top:70px;font-weight:700;text-shadow:0 1px 3px #000"><span class="net"></span> <span class="score"></span></div><button class="tk" hidden style="left:50%;transform:translateX(-50%);bottom:110px">💬</button><button class="pl" hidden style="left:50%;transform:translateX(-50%);top:60px">✈️</button><button class="mb" style="left:184px;top:10px;width:auto">🗺 Map</button><button class="pz" style="left:10px;top:10px">⏸</button><button class="cm" style="left:68px;top:10px">📷</button><button class="gy" style="left:126px;top:10px">📱</button></div>
+<div class="boom"></div><div class="map"><canvas width="900" height="520"></canvas></div><button class="fs">⛶ Full screen</button><div class="dm"><h2 style="margin:0;font:italic 900 32px sans-serif;letter-spacing:2px;color:#fbbf24;text-shadow:0 3px 0 #b45309">CITY DRIVE 3D</h2><div class="info"></div><div class="row cars"></div><div class="row"><select class="md" style="padding:8px;border-radius:10px"><option value="city">🏙️ City and stunt park</option><option value="soccer">⚽ Car soccer arena</option></select><select class="rg" style="padding:8px;border-radius:10px"><option value="30">🎤 Voice range: near</option><option value="60" selected>🎤 Voice range: medium</option><option value="150">🎤 Voice range: far</option></select></div><button class="go">Loading…</button><button class="rs" style="display:none">Resume</button></div></div>`);
 const CARS=[['Vento Wedge',0xf97316,85,32,0],['Aurora Hyper',0x1d4ed8,95,34,1],['Comet Coupe',0xdc2626,78,28,2],['Titan 4x4',0x166534,50,30,3]];
 CARS.push(['Nova GT ₹500',0x7c3aed,92,34,0],['Ghost ₹800',0xe5e7eb,100,36,1],['Blaze ₹1200',0xfacc15,108,40,2],['Monster ₹600',0x111827,58,36,3]);
 const keys={}, box=Q('.dv'), menu=Q('.dm'), hud=Q('.dh'), go=Q('.go'), rs=Q('.rs'), sp=Q('.sp').getContext('2d');
-let T,ren,scene,cam,car,wheels=[],blocks=[],pick=0,playing=false,raf=0,last=0,x=0,z=0,h=0,vx=0,vz=0,view=0,tilt=false,tiltSteer=0,steer=0,angle=0;
+let T,ren,scene,cam,car,wheels=[],blocks=[],pick=0,playing=false,raf=0,last=0,x=-30,z=-90,h=0,vx=0,vz=0,view=0,tilt=false,tiltSteer=0,steer=0,angle=0;
 const mat=c=>new T.MeshLambertMaterial({color:c});
 function mesh(geo,c,px,py,pz,parent){ const m=new T.Mesh(geo,mat(c)); m.position.set(px,py,pz); (parent||scene).add(m); return m; }
 const cube=(w,hh,d)=>new T.BoxGeometry(w,hh,d);
@@ -5309,7 +5309,7 @@ function makeCar(){ if(car) scene.remove(car); car=new T.Group(); car.rotation.o
   if(S.wing){ put(cube(2.1,.08,.5),black,0,1.55,-2.1); for(const x of [-.7,.7]) put(cube(.1,.4,.2),black,x,1.33,-2.1); }
   const r=style===3?.68:.52, tyre=new T.CylinderGeometry(r,r,.42,24); tyre.rotateZ(Math.PI/2); const rim=new T.CylinderGeometry(r*.68,r*.68,.44,24); rim.rotateZ(Math.PI/2);
   for(const [a,b] of [[-1.08,1.5],[1.08,1.5],[-1.08,-1.45],[1.08,-1.45]]){ const g=new T.Group(); g.position.set(a,r,b); put(tyre,black,0,0,0,g); put(rim,black,0,0,0,g); for(let k=0;k<5;k++){ const sp_=put(cube(.47,r*1.3,.09),chrome,0,0,0,g); sp_.rotation.x=k*Math.PI/5; } car.add(g); wheels.push(g); }
-  scene.add(car); Q('.info').textContent=name+' · top speed '+Math.round(top*3.6)+' km/h'; }
+  car.position.set(x,0,z); car.rotation.y=h; scene.add(car); Q('.info').textContent=name+' · top speed '+Math.round(top*3.6)+' km/h'; }
 const C=70, chunks=[], cityG=()=>city, soccer={g:null,x:0,z:0,vx:0,vz:0,a:0,b:0,m:null};
 let city, mode='city', actx;
 const hash=(i,j,k)=>{ const v=Math.sin(i*127.1+j*311.7+k*74.7)*43758.5453; return v-Math.floor(v); };
@@ -5322,22 +5322,37 @@ let money=+localStorage.getItem('cd_money')||0; const owned=JSON.parse(localStor
 function pay(n){ money+=n; localStorage.setItem('cd_money',money); toast('💰 +₹'+n); }
 function done(){ goal.type=null; goal.ring.visible=false; }
 function talk(){ if(!near) return; toast(near.name+': '+near.line); if(window.speechSynthesis){ speechSynthesis.cancel(); speechSynthesis.speak(new SpeechSynthesisUtterance(near.line)); }
-  if(!near.task) return; done(); goal.type=near.task; lastGoals=soccer.a+soccer.b; if(near.task==='parcel'){ const P=[-390,-270,-150,150,270,390]; goal.ring.position.set(P[Math.random()*6|0]+60,15,[-330,-210,210,330][Math.random()*4|0]); goal.ring.visible=true; } }
+  if(!near.task) return; done(); goal.type=near.task; lastGoals=soccer.a+soccer.b; const at={goal:[0,0],air:[150,-70],fly:[-200,-540]}[near.task]; if(at){ goal.ring.position.set(at[0],15,at[1]); goal.ring.visible=true; } if(near.task==='parcel'){ const P=[-390,-270,-150,150,270,390]; goal.ring.position.set(P[Math.random()*6|0]+60,15,[-330,-210,210,330][Math.random()*4|0]); goal.ring.visible=true; } }
 function board(){ if(flying){ if(y>1||Math.hypot(vx,vz)>8) return toast('Land and stop first'); flying=false; car.visible=true; plane.position.set(x,0,z); plane.rotation.y=h; x+=Math.cos(h)*14; z-=Math.sin(h)*14; }
   else { flying=true; car.visible=false; x=plane.position.x; z=plane.position.z; h=plane.rotation.y; vx=vz=y=vy=0; toast('ACC to speed up, hold HB to climb'); } }
+function crash(){ toast('💥 Plane crashed!'); if(navigator.vibrate) navigator.vibrate(400); Q('.boom').style.display='block'; setTimeout(()=>Q('.boom').style.display='none',700); flying=false; car.visible=true; x=-150; z=-505; y=vy=vx=vz=0; plane.position.set(-200,0,-540); plane.rotation.set(0,Math.PI/2,0); }
 function fly(dt){ let f=Math.hypot(vx,vz); if(keys.gas) f+=22*dt; if(keys.brk) f-=26*dt; f=Math.max(0,Math.min(110,f-f*.12*dt)); h+=((keys.l?1:0)-(keys.r?1:0)+(tilt?tiltSteer:0))*dt*(f>3?.8:0);
-  vy=keys.hand&&f>40?16:(y>0?(f>40?-4:-14):0); y=Math.max(0,Math.min(160,y+vy*dt)); vx=Math.sin(h)*f; vz=Math.cos(h)*f; const nx=x+vx*dt,nz=z+vz*dt; if(Math.abs(nx)<600&&Math.abs(nz)<600&&!(y<48&&walls.some(b=>y<b[4]&&Math.abs(nx-b[0])<b[2]&&Math.abs(nz-b[1])<b[3]))){ x=nx; z=nz; } else { if(Math.abs(nx)>=600||Math.abs(nz)>=600) h+=Math.PI; else vx=vz=0; }
-  plane.position.set(x,y,z); plane.rotation.set(-vy/60,h,0,'YXZ'); car.position.set(x,y,z); car.rotation.set(0,h,0); dial(f*3.6); }
+  const air0=y>0; vy=keys.hand&&f>40?16:(air0?(f>38?-5:-18):0); y=Math.min(160,y+vy*dt); if(y<=0){ y=0; if(air0&&vy<-9) return crash(); }
+  vx=Math.sin(h)*f; vz=Math.cos(h)*f; const nx=x+vx*dt,nz=z+vz*dt; if(walls.some(b=>y<b[4]&&Math.abs(nx-b[0])<b[2]&&Math.abs(nz-b[1])<b[3])){ if(f>8) return crash(); vx=vz=0; }
+  else if(nx<-600||nx>1700||Math.abs(nz)>640) h+=Math.PI; else { x=nx; z=nz; }
+  plane.position.set(x,y,z); plane.rotation.set(-vy/60,h,((keys.r?1:0)-(keys.l?1:0))*(y>0?.35:0),'YXZ'); car.position.set(x,y,z); car.rotation.set(0,h,0); dial(f*3.6); }
 function life(dt){ trains.forEach(t=>{ t.g.position.z+=t.v*dt; if(t.g.position.z>500) t.g.position.z=-580; });
   const L4=[[-84,-84],[84,-84],[84,84],[-84,84]], s=(busT+=dt)%68, k=Math.floor(s/17), u=Math.min(1,(s%17)/12), a=L4[k], b=L4[(k+1)%4]; bus.position.set(a[0]+(b[0]-a[0])*u,0,a[1]+(b[1]-a[1])*u); bus.rotation.y=Math.atan2(b[0]-a[0],b[1]-a[1]);
-  near=null; for(const n of npcs){ const d=Math.hypot(n.x-x,n.z-z); if(d<60){ n.g.rotation.y=Math.atan2(x-n.x,z-n.z); if(d<10&&y<3) near=n; } }
+  near=null; clock+=dt; for(const n of npcs){ let d=Math.hypot(n.x-x,n.z-z); if(d<11&&y<3){ near=n; n.g.rotation.y=Math.atan2(x-n.x,z-n.z); n.g.position.y=0; continue; }
+    const a=clock*.35+n.p, nz=n.bz+Math.sin(a)*8; n.g.rotation.y=Math.cos(a)>0?0:Math.PI; n.z=nz; n.g.position.set(n.x,Math.abs(Math.sin(clock*6+n.p))*.25,nz); }
+  signals(dt);
   const t=Q('.tk'), pb=Q('.pl'); t.hidden=!near; if(near) t.textContent='💬 Talk to '+near.name; pb.hidden=!flying&&Math.hypot(plane.position.x-x,plane.position.z-z)>18; pb.textContent=flying?'🚗 Exit plane':'✈️ Board plane';
   if(goal.type==='parcel'&&Math.hypot(goal.ring.position.x-x,goal.ring.position.z-z)<7){ pay(200); done(); }
   if(goal.type==='fly'&&flying&&y>80){ pay(300); done(); }
   if(goal.type==='goal'&&soccer.a+soccer.b>lastGoals){ pay(250); done(); }
-  if(goal.type==='air'&&air>2){ pay(150); done(); }
-  const hint={parcel:'Drive to the blue beam'+(goal.ring.visible?' · '+Math.round(Math.hypot(goal.ring.position.x-x,goal.ring.position.z-z))+' m':''),fly:'Fly above 80 m',goal:'Score a goal',air:'2 seconds of air time'}[goal.type]||'Talk to people for tasks';
-  Q('.score').textContent='₹'+money+' · '+hint; }
+  if(goal.type==='air'&&air>1){ pay(150); done(); }
+  const hint={parcel:'Drive to the blue beam'+(goal.ring.visible?' · '+Math.round(Math.hypot(goal.ring.position.x-x,goal.ring.position.z-z))+' m':''),fly:'Fly above 80 m',goal:'Score a goal',air:'Jump from a ramp (1 second in the air)'}[goal.type]||'Talk to people for tasks';
+  let dir=''; if(goal.type&&goal.ring.visible){ const dx=goal.ring.position.x-x,dz=goal.ring.position.z-z, a=Math.atan2(Math.sin(h-Math.atan2(dx,dz)),Math.cos(h-Math.atan2(dx,dz))); dir=(Math.abs(a)<.5?'⬆':Math.abs(a)>2.6?'⬇':a>0?'➡':'⬅')+' '+Math.round(Math.hypot(dx,dz))+' m · '; }
+  Q('.score').textContent='₹'+money+' · '+dir+hint; if(Q('.map').style.display!=='none') drawMap(); }
+let lamps=[], clock=0, sigT=0, atSignal=null;
+function signals(dt){ sigT+=dt; const xGo=sigT%16<8; lamps.forEach(l=>{ l.a.color.setHex(xGo?0x22c55e:0xef4444); l.b.color.setHex(xGo?0xef4444:0x22c55e); });
+  const l=!flying&&y<2&&lamps.find(l=>Math.abs(x-l.ix)<9&&Math.abs(z-l.iz)<9); if(l&&l!==atSignal&&Math.hypot(vx,vz)>3){ const alongX=Math.abs(vx)>Math.abs(vz); if(alongX!==xGo){ money=Math.max(0,money-50); localStorage.setItem('cd_money',money); toast('🚨 Signal jumped! Fine ₹50'); } } atSignal=l||null; }
+function drawMap(){ const c=Q('.map canvas'), g=c.getContext('2d'), sc=c.width/2300, X=v=>(v+600)*sc, Z=v=>(650-v)*sc; g.fillStyle='#3f7d3a'; g.fillRect(0,0,c.width,c.height);
+  g.fillStyle='#333'; for(const p of [-450,-330,-210,-90,90,210,330,450]){ g.fillRect(X(p-9),Z(460),18*sc,920*sc); g.fillRect(X(-460),Z(p+9),920*sc,18*sc); } g.fillRect(X(450),Z(-81),1300*sc,18*sc); g.fillRect(X(-500),Z(-510),1000*sc,60*sc); g.fillRect(X(950),Z(-510),600*sc,60*sc);
+  g.fillStyle='#cbd5e1'; walls.forEach(b=>{ if(b[2]>5&&b[3]>5) g.fillRect(X(b[0]-b[2]),Z(b[1]+b[3]),b[2]*2*sc,b[3]*2*sc); });
+  g.font='bold 13px sans-serif'; g.textAlign='center'; const tag=(t,a,b)=>{ g.fillStyle='#fff'; g.fillText(t,X(a),Z(b)); }; tag('⚽ Town',0,0); tag('🔥 Stunts',150,90); tag('✈️ Airport',-150,-600); tag('✈️ Town 2',1200,-600);
+  npcs.filter(n=>n.task).forEach(n=>tag('❗',n.x,n.z)); if(goal.ring.visible) tag('🎯',goal.ring.position.x,goal.ring.position.z);
+  g.fillStyle='#ef4444'; g.beginPath(); g.arc(X(x),Z(z),7,0,7); g.fill(); tag('YOU',x,z+30); }
 
 const LIM=600;
 function world(){ scene=new T.Scene(); scene.background=tex(256,(g,n)=>{ const gr=g.createLinearGradient(0,0,0,n); gr.addColorStop(0,'#1e3a8a'); gr.addColorStop(.55,'#7dd3fc'); gr.addColorStop(1,'#fed7aa'); g.fillStyle=gr; g.fillRect(0,0,n,n); });
@@ -5369,14 +5384,27 @@ function world(){ scene=new T.Scene(); scene.background=tex(256,(g,n)=>{ const g
   /* airport */
   add(cube(1000,.1,60),road2,0,0,-540); for(let d=-480;d<500;d+=40) add(cube(18,.02,1.2),white,d,.08,-540);
   wall(-120,-492,90,24,16,fronts[0]); wall(40,-492,8,8,40,white); add(cube(16,6,16),fronts[2],40,43,-492);
-  plane=new T.Group(); const pm=mat(0xf1f5f9), pr=mat(0xdc2626); const body=add(new T.CylinderGeometry(1.6,1.1,16,12),pm,0,2.6,0,plane); body.rotation.x=Math.PI/2; add(cube(22,.3,3.4),pm,0,2.6,.5,plane); add(cube(8,.3,2),pr,0,3,-7,plane); add(cube(.3,3.5,2),pr,0,4.6,-7,plane); add(new T.SphereGeometry(1.6,10,8),pr,0,2.6,8,plane); plane.position.set(-200,0,-540); plane.rotation.y=Math.PI/2; city.add(plane);
+  plane=new T.Group(); const pm=new T.MeshStandardMaterial({color:0xf8fafc,metalness:.2,roughness:.35}), pr=mat(0x1d4ed8);
+  const fus=[[0,-9],[.5,-8.6],[1.1,-6],[1.55,-2],[1.55,4],[1.3,7],[.7,8.6],[0,9]].map(p=>new T.Vector2(p[0],p[1])); add(new T.LatheGeometry(fus,20),pm,0,3,0,plane).rotation.x=Math.PI/2;
+  const flat=(pts,y,m)=>{ const sh=new T.Shape(); pts.forEach((p,i)=>sh[i?'lineTo':'moveTo'](p[0],p[1])); const o=add(new T.ExtrudeGeometry(sh,{depth:.22,bevelEnabled:false}),m,0,y,0,plane); o.rotation.x=Math.PI/2; return o; };
+  flat([[0,2.5],[12,-2],[12,-3.4],[0,-1.5],[-12,-3.4],[-12,-2]],2.6,pm); flat([[0,-5.5],[5,-8.2],[5,-9],[0,-7.8],[-5,-9],[-5,-8.2]],3.3,pr);
+  const fin=flat([[-5,0],[-8.6,4.4],[-9.6,4.4],[-8.4,0]],0,pr); fin.rotation.set(0,-Math.PI/2,0); fin.position.set(.11,3.8,0);
+  for(const ex of [-5,5]){ add(new T.CylinderGeometry(.8,.65,3,16),pr,ex,1.7,0,plane).rotation.x=Math.PI/2; add(new T.CylinderGeometry(.55,.55,3.1,16),dark,ex,1.7,0,plane).rotation.x=Math.PI/2; }
+  for(let k=-3;k<6;k++) for(const sx of [-1.52,1.52]) add(cube(.12,.45,.55),dark,sx,3.3,k,plane);
+  add(cube(1.7,.5,1),dark,0,3.9,6.9,plane); for(const [wx,wz] of [[0,6],[-2,-1],[2,-1]]){ add(cube(.2,1.4,.2),dark,wx,1,wz,plane); add(cube(.5,.9,.9),dark,wx,.45,wz,plane); }
+  plane.position.set(-200,0,-540); plane.rotation.y=Math.PI/2; city.add(plane);
+  /* second town with its own runway */
+  add(cube(1100,1,1300),grass,1200,-.58,0); add(cube(1300,.1,18),road2,1100,-.02,-90); add(cube(600,.1,60),road2,1250,0,-540); for(let d=960;d<1550;d+=40) add(cube(18,.02,1.2),white,d,.08,-540);
+  for(let x=1050;x<=1350;x+=60) for(const z of [-200,-150,-30,30,90]) wall(x,z,26,26,10+((x+z+600)/10)%25,fronts[((x+z+600)/30|0)%6]);
+  /* traffic signals */
+  lamps=[]; for(const ix of [-210,-90,90,210]) for(const iz of [-210,-90,90,210]){ wall(ix+11,iz+11,.5,.5,7,dark); const a=new T.MeshBasicMaterial(), b=new T.MeshBasicMaterial(); add(new T.SphereGeometry(.8,8,8),a,ix+11,8.4,iz+11); add(new T.SphereGeometry(.8,8,8),b,ix+11,6.8,iz+11); lamps.push({ix,iz,a,b}); }
   /* metro on pillars and a ground train */
   add(cube(8,.6,1000),dark,330,11,0); for(let z=-480;z<=480;z+=60) wall(342,z,2,2,11,white);
   add(cube(5,.2,1200),dark,-540,.05,0);
   trains=[[330,12,0x0ea5e9,38],[-540,.2,0x15803d,28]].map(([x,yy,col,v])=>{ const g=new T.Group(); for(let k=0;k<5;k++){ add(cube(6,4.5,17),mat(col),0,2.6,k*19,g); add(cube(6.2,1.4,14),dark,0,3.4,k*19,g); } g.position.set(x,yy,-400); city.add(g); return {g,v}; });
   /* bus, stops and people */
   bus=new T.Group(); add(cube(4.5,4,13),yellow,0,2.8,0,bus); add(cube(4.6,1.4,11),dark,0,3.6,0,bus); for(const a of [-2,2]) for(const b of [-4,4]) add(cube(.8,1.6,1.6),dark,a,.8,b,bus); city.add(bus);
-  const person=(x,z,i,name,line,task)=>{ const g=new T.Group(); add(new T.CylinderGeometry(.6,.6,2,8),mat([0x2563eb,0xdb2777,0x16a34a,0xea580c][i%4]),0,1.6,0,g); add(new T.SphereGeometry(.55,10,8),mat(0xf1c27d),0,3.2,0,g); add(cube(.9,.7,.4),dark,0,.35,0,g); const tag=label(name); tag.scale.set(4,4,1); tag.position.y=4.6; g.add(tag); g.position.set(x,0,z); city.add(g); npcs.push({g,x,z,name,line,task}); };
+  const person=(x,z,i,name,line,task)=>{ const g=new T.Group(); add(new T.CylinderGeometry(.6,.6,2,8),mat([0x2563eb,0xdb2777,0x16a34a,0xea580c][i%4]),0,1.6,0,g); add(new T.SphereGeometry(.55,10,8),mat(0xf1c27d),0,3.2,0,g); add(cube(.9,.7,.4),dark,0,.35,0,g); const tag=label(name); tag.scale.set(4,4,1); tag.position.y=4.6; g.add(tag); g.position.set(x,0,z); city.add(g); npcs.push({g,x,z,bx:x,bz:z,p:npcs.length,name,line,task}); };
   npcs=[];
   [[0,-101],[101,0],[0,101],[-101,0]].forEach(([x,z],i)=>{ add(cube(x?3:10,.4,x?10:3),pr,x,5,z); wall(x+(x?Math.sign(x)*1.5:-5),z+(z?Math.sign(z)*1.5:-5),.4,.4,5,dark); person(x,z,i,['Asha','Vikram','Meena','Sunil'][i],'Hello! Drop my parcel and I will pay you.','parcel'); });
   person(-70,-505,1,'Pilot Rao','Board the plane, climb high, and I will pay you.','fly'); person(62,0,2,'Coach Dev','Score a goal in this ground for prize money!','goal'); person(105,-70,3,'Stunt Raj','Stay in the air for two seconds and win!','air');
@@ -5391,7 +5419,7 @@ function world(){ scene=new T.Scene(); scene.background=tex(256,(g,n)=>{ const g
 function stream(){}
 function ground(px,pz){ if(mode==='soccer') return 0; let g=0; for(const r of ramps){ const dx=px-r.x,dz=pz-r.z,u=dx*r.s+dz*r.c,v=dx*r.c-dz*r.s; if(Math.abs(u)<=r.len/2&&Math.abs(v)<=r.w/2) g=Math.max(g,r.h*profile(r.type,u/r.len+.5)); } return g; }
 function solid(px,pz){ if(mode==='soccer') return Math.abs(px)>42.5||Math.abs(pz)>(Math.abs(px)<14?78:67.5);
-  if(Math.abs(px)>LIM||Math.abs(pz)>LIM||ground(px,pz)-y>1.3) return true; return walls.some(b=>y<b[4]&&Math.abs(px-b[0])<b[2]&&Math.abs(pz-b[1])<b[3]); }
+  if(px<-LIM||px>1700||Math.abs(pz)>640||ground(px,pz)-y>1.3) return true; return walls.some(b=>y<b[4]&&Math.abs(px-b[0])<b[2]&&Math.abs(pz-b[1])<b[3]); }
 function label(name){ const t=tex(256,(g)=>{ g.fillStyle='#000a'; g.fillRect(0,96,256,64); g.fillStyle='#fff'; g.font='bold 40px sans-serif'; g.textAlign='center'; g.fillText(String(name).slice(0,12),128,142); }); const sp_=new T.Sprite(new T.SpriteMaterial({map:t,depthTest:false})); sp_.scale.set(7,7,1); sp_.position.y=3.6; return sp_; }
 
 /* horn */
@@ -5453,7 +5481,7 @@ function update(dt){ if(flying){ fly(dt); life(dt); net(dt); return; } const [,,
   ball(dt); if(mode==='city') life(dt); net(dt); car.position.set(x,y,z); car.rotation.y=h; car.rotation.x=-Math.max(-.45,Math.min(.45,Math.atan2(vy,Math.max(12,Math.abs(f))))); angle+=f*dt*2; wheels.forEach((w,i)=>{ w.rotation.set(angle,i<2?steer*.45:0,0,'YXZ'); }); dial(Math.abs(f)*3.6); }
 function render(dt){ const W=box.clientWidth,H=box.clientHeight,c=ren.domElement; if(c.width!==W||c.height!==H){ ren.setSize(W,H,false); cam.aspect=W/H; cam.updateProjectionMatrix(); }
   const fx=Math.sin(h),fz=Math.cos(h);
-  if(!playing&&rs.style.display==='none'){ const t=performance.now()/2500; cam.position.set(x+Math.sin(t)*8,3.2,z+Math.cos(t)*8); cam.lookAt(x,-2.6,z); stream(); }
+  if(!playing&&rs.style.display==='none'){ const t=performance.now()/2500; cam.position.set(x+Math.sin(t)*14,6,z+Math.cos(t)*14); cam.lookAt(x,-3,z); stream(); }
   else if(view===1){ cam.position.set(x+fx*.3,y+2.3,z+fz*.3); cam.lookAt(x+fx*20,y+1.6,z+fz*20); }
   else { const d=flying?30:view===2?20:9.5; cam.position.lerp(new T.Vector3(x-fx*d,y+(flying?11:view===2?14:4.2),z-fz*d),Math.min(1,dt*6)); cam.lookAt(x+fx*3,y+1,z+fz*3); }
   ren.render(scene,cam); }
@@ -5467,7 +5495,8 @@ function init(){ if(ren) return wake(); const start=()=>{ try{ T=window.THREE; r
 new MutationObserver(()=>{ if(box.getClientRects().length) init(); }).observe(document.getElementById('xDrive'),{attributes:true});
 CARS.forEach((c,i)=>Q('.cars').append(el('button',{onclick:()=>{ if(!ren) return; if(!owned.includes(i)){ const cost=[500,800,1200,600][i-4]; if(money<cost) return toast('You need ₹'+cost+'. Do tasks to earn'); money-=cost; localStorage.setItem('cd_money',money); owned.push(i); localStorage.setItem('cd_cars',JSON.stringify(owned)); } pick=i; rs.style.display='none'; go.textContent='▶ START'; makeCar(); }},c[0])));
 go.onclick=()=>{ if(!ren) return; setMode(Q('.md').value); cam.position.set(x-Math.sin(h)*9.5,4.2,z-Math.cos(h)*9.5); play(); join(); };
-Q('.hn').onclick=()=>{ horn(); if(myId) socket.emit('dr_horn'); }; Q('.vc').onclick=voice; Q('.tk').onclick=talk; Q('.pl').onclick=board; Q('.rg').onchange=e=>RANGE=+e.target.value;
+Q('.hn').onclick=()=>{ horn(); if(myId) socket.emit('dr_horn'); }; Q('.vc').onclick=voice; Q('.tk').onclick=talk; Q('.mb').onclick=()=>{ Q('.map').style.display='block'; drawMap(); }; Q('.map').onclick=()=>Q('.map').style.display='none';
+Q('.fs').onclick=async()=>{ try{ if(document.fullscreenElement) await document.exitFullscreen(); else { await box.requestFullscreen(); await screen.orientation.lock('landscape'); } }catch(e){ if(!document.fullscreenElement) toast('Full screen is not supported here'); } }; Q('.pl').onclick=board; Q('.rg').onchange=e=>RANGE=+e.target.value;
 rs.onclick=()=>{ play(); if(!myId) join(); }; Q('.pz').onclick=pause; Q('.cm').onclick=()=>view=(view+1)%3;
 Q('.gy').onclick=async()=>{ try{ if(!tilt&&window.DeviceOrientationEvent&&DeviceOrientationEvent.requestPermission&&await DeviceOrientationEvent.requestPermission()!=='granted') return; }catch(e){ return; }
   tilt=!tilt; Q('.gy').classList.toggle('on',tilt); Q('[data-k=l]').hidden=Q('[data-k=r]').hidden=tilt; };
