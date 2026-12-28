@@ -606,6 +606,7 @@ require('./ytx')(app, nameOfToken); // YouTube (see ytx.js)
 require('./linux')(app, nameOfToken); // Linux terminal (see linux.js)
 require('./emu')(app, nameOfToken); // Emulator (see emu.js)
 const driveSocket = require('./drive')(app, { express, db, nameOfToken, getM: () => M, getDb: () => gridDb, pFile, pFileDel, slimF, io, online });
+require('./social')(app, { express, nameOfToken, getDb: () => gridDb, isAdmin: n => isAdmin(n) });
 require('./bank')(app, { express, db, crypto, nameOfToken, prof, pMeta, to, SHOP, findUser });
 app.get('/tv', (req, res) => res.redirect('/?tvmode=1'));
 app.get('/', (req, res) => { res.set('Cache-Control', 'no-store'); res.sendFile(path.join(__dirname, 'index.html')); });
