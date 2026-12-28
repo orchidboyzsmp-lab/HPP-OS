@@ -1,0 +1,168 @@
+name: Build HP OS app
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.7' }
+      - name: Create project
+        run: |
+          mkdir -p p
+          cat > p/settings.gradle <<'E1'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+          rootProject.name = "hpos"
+          include ":app"
+          E1
+          mkdir -p p/app
+          cat > p/app/build.gradle <<'E2'
+          plugins { id "com.android.application" version "8.5.2" }
+          android {
+            namespace "com.hpos.launcher"
+            compileSdk 34
+            defaultConfig { applicationId "com.hpos.launcher"; minSdk 24; targetSdk 34; versionCode Integer.parseInt(System.getenv("GITHUB_RUN_NUMBER") ?: "1"); versionName "1.0" }
+            signingConfigs { hp { storeFile file("key.p12"); storeType "PKCS12"; storePassword "hposlauncher"; keyAlias "hpos"; keyPassword "hposlauncher" } }
+            buildTypes { release { signingConfig signingConfigs.hp; minifyEnabled false } }
+            lint { checkReleaseBuilds false }
+          }
+          E2
+          mkdir -p p/app/src/main
+          cat > p/app/src/main/AndroidManifest.xml <<'E3'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+            <uses-permission android:name="android.permission.INTERNET"/>
+            <uses-permission android:name="android.permission.CAMERA"/>
+            <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+            <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
+            <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+            <uses-feature android:name="android.hardware.camera" android:required="false"/>
+            <queries><intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent></queries>
+            <application android:label="HP OS" android:icon="@drawable/icon" android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+              <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask" android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize">
+                <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+                <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.HOME"/><category android:name="android.intent.category.DEFAULT"/></intent-filter>
+              </activity>
+            </application>
+          </manifest>
+          E3
+          mkdir -p p/app/src/main/res/drawable
+          cat > p/app/src/main/res/drawable/icon.xml <<'E4'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+            <path android:fillColor="#4F46E5" android:pathData="M0,0h108v108h-108z"/>
+            <path android:fillColor="#FFFFFF" android:pathData="M22,32h8v18h12v-18h8v44h-8v-18h-12v18h-8z M58,32h18a14,14 0,0 1,0 28h-10v16h-8z M66,40v12h9a6,6 0,0 0,0 -12z"/>
+          </vector>
+          E4
+          mkdir -p p/app/src/main/java/com/hpos/launcher
+          cat > p/app/src/main/java/com/hpos/launcher/MainActivity.java <<'E5'
+          package com.hpos.launcher;
+          import android.app.*; import android.content.*; import android.content.pm.*; import android.net.Uri; import android.os.*;
+          import android.view.*; import android.widget.*; import android.webkit.*; import android.graphics.Color; import java.util.*;
+
+          public class MainActivity extends Activity {
+            static final String SITE = "https://hpp-os.onrender.com";
+            WebView web; FrameLayout stage; GridView grid; View full; ValueCallback<Uri[]> picker;
+            List<ResolveInfo> apps = new ArrayList<>();
+
+            @Override public void onCreate(Bundle b) {
+              super.onCreate(b);
+              LinearLayout root = new LinearLayout(this); root.setOrientation(1); root.setBackgroundColor(Color.rgb(11,16,32));
+              stage = new FrameLayout(this); web = new WebView(this); grid = new GridView(this);
+              stage.addView(web); stage.addView(grid); grid.setVisibility(View.GONE);
+              root.addView(stage, new LinearLayout.LayoutParams(-1, 0, 1));
+              LinearLayout bar = new LinearLayout(this); root.addView(bar);
+              button(bar, "HP OS", v -> { grid.setVisibility(View.GONE); web.setVisibility(View.VISIBLE); });
+              button(bar, "Phone apps", v -> { load(); web.setVisibility(View.GONE); grid.setVisibility(View.VISIBLE); });
+              button(bar, "Call", v -> open(new Intent(Intent.ACTION_DIAL)));
+              button(bar, "Reload", v -> { web.clearCache(false); web.loadUrl(SITE); });
+              setContentView(root);
+              setup();
+              web.loadUrl(SITE);
+              if (Build.VERSION.SDK_INT >= 23) requestPermissions(new String[]{"android.permission.CAMERA","android.permission.RECORD_AUDIO","android.permission.ACCESS_FINE_LOCATION"}, 1);
+            }
+
+            void button(LinearLayout bar, String text, View.OnClickListener l) {
+              Button x = new Button(this); x.setText(text); x.setAllCaps(false); x.setTextColor(Color.WHITE); x.setBackgroundColor(Color.rgb(23,32,58)); x.setOnClickListener(l);
+              bar.addView(x, new LinearLayout.LayoutParams(0, -2, 1));
+            }
+
+            void open(Intent i) { try { startActivity(i); } catch (Exception e) { Toast.makeText(this, "Cannot open this", 0).show(); } }
+
+            void setup() {
+              WebSettings s = web.getSettings();
+              s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true); s.setDatabaseEnabled(true); s.setMediaPlaybackRequiresUserGesture(false); s.setGeolocationEnabled(true);
+              CookieManager.getInstance().setAcceptThirdPartyCookies(web, true);
+              web.setWebViewClient(new WebViewClient() {
+                @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+                  if (r.getUrl().toString().startsWith(SITE) || !r.isForMainFrame()) return false;
+                  open(new Intent(Intent.ACTION_VIEW, r.getUrl())); return true;
+                }
+                @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
+                  if (r.isForMainFrame()) v.loadData("<body style='background:%230b1020;color:white;font-size:20px;padding:30px'>HP OS cannot be reached. Check the internet and tap Reload.</body>", "text/html", "utf-8");
+                }
+              });
+              web.setWebChromeClient(new WebChromeClient() {
+                @Override public void onPermissionRequest(PermissionRequest r) { if (r.getOrigin().toString().startsWith(SITE)) r.grant(r.getResources()); else r.deny(); }
+                @Override public void onGeolocationPermissionsShowPrompt(String o, GeolocationPermissions.Callback c) { c.invoke(o, o.startsWith(SITE), false); }
+                @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
+                  if (picker != null) picker.onReceiveValue(null);
+                  picker = cb;
+                  try { startActivityForResult(p.createIntent(), 2); } catch (Exception e) { picker = null; return false; }
+                  return true;
+                }
+                @Override public void onShowCustomView(View v, CustomViewCallback c) { full = v; ((ViewGroup) getWindow().getDecorView()).addView(v); v.setBackgroundColor(Color.BLACK); }
+                @Override public void onHideCustomView() { if (full != null) ((ViewGroup) getWindow().getDecorView()).removeView(full); full = null; }
+              });
+              web.setDownloadListener((url, agent, disposition, type, length) -> {
+                if (url.startsWith("http")) open(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+                else Toast.makeText(this, "Open the site in Chrome to save this file", 1).show();
+              });
+            }
+
+            @Override protected void onActivityResult(int code, int result, Intent data) {
+              if (code == 2 && picker != null) { picker.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result, data)); picker = null; }
+            }
+
+            void load() {
+              final PackageManager pm = getPackageManager();
+              apps = pm.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0);
+              Collections.sort(apps, new ResolveInfo.DisplayNameComparator(pm));
+              grid.setNumColumns(4); grid.setPadding(8, 40, 8, 8);
+              grid.setAdapter(new BaseAdapter() {
+                public int getCount() { return apps.size(); }
+                public Object getItem(int i) { return apps.get(i); }
+                public long getItemId(int i) { return i; }
+                public View getView(int i, View old, ViewGroup parent) {
+                  TextView t = old != null ? (TextView) old : new TextView(MainActivity.this);
+                  android.graphics.drawable.Drawable icon = apps.get(i).loadIcon(pm);
+                  int size = (int) (52 * getResources().getDisplayMetrics().density); icon.setBounds(0, 0, size, size);
+                  t.setCompoundDrawables(null, icon, null, null); t.setText(apps.get(i).loadLabel(pm));
+                  t.setTextColor(Color.WHITE); t.setGravity(Gravity.CENTER); t.setLines(2); t.setTextSize(12); t.setPadding(4, 16, 4, 16);
+                  return t;
+                }
+              });
+              grid.setOnItemClickListener((p, v, i, id) -> {
+                ActivityInfo a = apps.get(i).activityInfo;
+                open(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setClassName(a.packageName, a.name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+              });
+            }
+
+            @Override public void onBackPressed() {
+              if (full != null) { ((ViewGroup) getWindow().getDecorView()).removeView(full); full = null; return; }
+              if (grid.getVisibility() == View.VISIBLE) { grid.setVisibility(View.GONE); web.setVisibility(View.VISIBLE); return; }
+              web.evaluateJavascript("(function(){var m=[].slice.call(document.querySelectorAll('.modal')).filter(function(e){return e.getClientRects().length}).pop();if(!m)return false;var c=m.querySelector('.close-btn');if(c)c.click();return true})()", null);
+            }
+          }
+          E5
+          echo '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' | base64 -d > p/app/key.p12
+      - name: Build APK
+        run: cd p && gradle assembleRelease && cp app/build/outputs/apk/release/app-release.apk ../HPOS.apk
+      - name: Publish download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "v${{ github.run_number }}" HPOS.apk --repo "${{ github.repository }}" --target "${{ github.sha }}" --title "HP OS ${{ github.run_number }}" --notes "Download HPOS.apk"
