@@ -41,6 +41,10 @@ module.exports = (app, c) => {
     delete db.vouchers[h]; coins(n, v.amount); return { refunded: v.amount };
   });
 
+  route('post', '/api/coins/convert', (n, b) => {
+    const amount = amountOf(b.amount); if (prof(n).coins < amount) fail('Not enough HP coins');
+    coins(n, -amount); return { amount };
+  });
   route('get', '/api/card/me', info);
   route('post', '/api/card/create', (n, b) => {
     if (!/^\d{4}$/.test(b.pin)) fail('Choose a 4-digit PIN');
