@@ -1,0 +1,71 @@
+name: Build HP OS for Windows
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/exe.yml']
+permissions:
+  contents: write
+jobs:
+  exe:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: Create desktop app
+        run: |
+          mkdir -p desktop-app && cd desktop-app
+          cat > main.js <<'END_MAIN'
+          const { app, BrowserWindow, shell, session, Menu } = require('electron');
+          const SITE = 'https://hpp-os.onrender.com';
+          const ours = url => { try { return new URL(url).origin === SITE; } catch (e) { return false; } };
+          if (!app.requestSingleInstanceLock()) app.quit();
+          let win;
+          function create() {
+            win = new BrowserWindow({ width: 1280, height: 800, backgroundColor: '#0b1020', title: 'HP OS', webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true } });
+            win.loadURL(SITE);
+            win.webContents.on('did-fail-load', (e, code, desc, url, main) => { if (main && code !== -3) win.loadURL('data:text/html,<body style="background:%230b1020;color:white;font:20px sans-serif;padding:40px">HP OS cannot be reached. <a style="color:%2360a5fa" href="' + SITE + '">Try again</a></body>'); });
+            win.webContents.setWindowOpenHandler(({ url }) => { if (ours(url)) return { action: 'allow' }; if (/^https?:/.test(url)) shell.openExternal(url); return { action: 'deny' }; });
+          }
+          app.whenReady().then(() => {
+            session.defaultSession.setPermissionRequestHandler((wc, permission, done, details) => done(ours(details.requestingUrl || wc.getURL())));
+            Menu.setApplicationMenu(Menu.buildFromTemplate([{ label: 'HP OS', submenu: [{ role: 'reload' }, { role: 'togglefullscreen' }, { role: 'quit' }] }]));
+            create();
+          });
+          app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
+          app.on('window-all-closed', () => app.quit());
+          END_MAIN
+          cat > package.json <<'END_PKG'
+          {
+           "name": "hpos",
+           "productName": "HP OS",
+           "version": "1.0.0",
+           "description": "HP OS desktop app",
+           "author": "HP OS",
+           "main": "main.js",
+           "devDependencies": {
+            "electron": "45.7.0",
+            "electron-builder": "26.18.1"
+           },
+           "build": {
+            "appId": "com.hpos.desktop",
+            "files": [
+             "main.js"
+            ],
+            "win": {
+             "target": "portable"
+            },
+            "portable": {
+             "artifactName": "HPOS.exe"
+            }
+           }
+          }
+          END_PKG
+      - name: Build HPOS.exe
+        run: cd desktop-app && npm install && npx electron-builder --win --publish never
+      - name: Publish download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "win-${{ github.run_number }}" desktop-app/dist/HPOS.exe --repo "${{ github.repository }}" --target "${{ github.sha }}" --title "HP OS for Windows ${{ github.run_number }}" --notes "Download HPOS.exe"
