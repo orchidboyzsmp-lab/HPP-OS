@@ -27,7 +27,7 @@ jobs:
           android {
             namespace "com.hpos.launcher"
             compileSdk 34
-            defaultConfig { applicationId "com.hpos.launcher"; minSdk 24; targetSdk 34; versionCode Integer.parseInt(System.getenv("GITHUB_RUN_NUMBER") ?: "1"); versionName "1.0" }
+            defaultConfig { applicationId "com.hpos.launcher"; minSdk 24; targetSdk 34; versionCode Integer.parseInt(System.getenv("GITHUB_RUN_NUMBER") ?: "1"); versionName "2.0" }
             signingConfigs { hp { storeFile file("key.p12"); storeType "PKCS12"; storePassword "hposlauncher"; keyAlias "hpos"; keyPassword "hposlauncher" } }
             buildTypes { release { signingConfig signingConfigs.hp; minifyEnabled false } }
             lint { checkReleaseBuilds false }
@@ -43,7 +43,7 @@ jobs:
             <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
             <uses-feature android:name="android.hardware.camera" android:required="false"/>
             <queries><intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent></queries>
-            <application android:label="HP OS" android:icon="@drawable/icon" android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+            <application android:label="HP OS" android:icon="@drawable/icon" android:theme="@android:style/Theme.DeviceDefault.Wallpaper.NoTitleBar">
               <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask" android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize">
                 <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
                 <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.HOME"/><category android:name="android.intent.category.DEFAULT"/></intent-filter>
@@ -51,47 +51,213 @@ jobs:
             </application>
           </manifest>
           E3
-          mkdir -p p/app/src/main/res/drawable
-          cat > p/app/src/main/res/drawable/icon.xml <<'E4'
-          <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-            <path android:fillColor="#4F46E5" android:pathData="M0,0h108v108h-108z"/>
-            <path android:fillColor="#FFFFFF" android:pathData="M22,32h8v18h12v-18h8v44h-8v-18h-12v18h-8z M58,32h18a14,14 0,0 1,0 28h-10v16h-8z M66,40v12h9a6,6 0,0 0,0 -12z"/>
-          </vector>
-          E4
+          mkdir -p p/app/src/main/res/drawable-nodpi
+          echo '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' | base64 -d > p/app/src/main/res/drawable-nodpi/icon.png
           mkdir -p p/app/src/main/java/com/hpos/launcher
           cat > p/app/src/main/java/com/hpos/launcher/MainActivity.java <<'E5'
           package com.hpos.launcher;
-          import android.app.*; import android.content.*; import android.content.pm.*; import android.net.Uri; import android.os.*;
-          import android.view.*; import android.widget.*; import android.webkit.*; import android.graphics.Color; import java.util.*;
+          import android.app.*; import android.content.*; import android.content.pm.*; import android.net.Uri; import android.os.*; import android.provider.Settings;
+          import android.view.*; import android.widget.*; import android.webkit.*; import android.graphics.*; import android.graphics.drawable.*; import android.text.*; import java.util.*; import org.json.*;
 
           public class MainActivity extends Activity {
             static final String SITE = "https://hpp-os.onrender.com";
-            WebView web; FrameLayout stage; GridView grid; View full; ValueCallback<Uri[]> picker;
-            List<ResolveInfo> apps = new ArrayList<>();
+            WebView web; LinearLayout home; GridView grid; EditText search; View full; ValueCallback<Uri[]> picker; SharedPreferences prefs;
+            Map<String, App> apps = new LinkedHashMap<>(); JSONArray items = new JSONArray(); List<Object> shown = new ArrayList<>();
+            static class App { String key, label; Drawable icon; App(String k, String l, Drawable i) { key = k; label = l; icon = i; } }
 
             @Override public void onCreate(Bundle b) {
               super.onCreate(b);
-              LinearLayout root = new LinearLayout(this); root.setOrientation(1); root.setBackgroundColor(Color.rgb(11,16,32));
-              stage = new FrameLayout(this); web = new WebView(this); grid = new GridView(this);
-              stage.addView(web); stage.addView(grid); grid.setVisibility(View.GONE);
-              root.addView(stage, new LinearLayout.LayoutParams(-1, 0, 1));
-              LinearLayout bar = new LinearLayout(this); root.addView(bar);
-              button(bar, "HP OS", v -> { grid.setVisibility(View.GONE); web.setVisibility(View.VISIBLE); });
-              button(bar, "Phone apps", v -> { load(); web.setVisibility(View.GONE); grid.setVisibility(View.VISIBLE); });
-              button(bar, "Call", v -> open(new Intent(Intent.ACTION_DIAL)));
-              button(bar, "Reload", v -> { web.clearCache(false); web.loadUrl(SITE); });
-              setContentView(root);
-              setup();
-              web.loadUrl(SITE);
+              prefs = getSharedPreferences("home", 0);
+              FrameLayout root = new FrameLayout(this);
+              web = new WebView(this); home = new LinearLayout(this); home.setOrientation(1); home.setPadding(dp(10), dp(36), dp(10), dp(8));
+              LinearLayout top = new LinearLayout(this);
+              search = new EditText(this); search.setHint("Search apps"); search.setSingleLine(); search.setTextColor(Color.WHITE); search.setHintTextColor(0xffcbd5e1); search.setPadding(dp(18), dp(12), dp(18), dp(12)); search.setBackground(round(0xaa111827));
+              top.addView(search, new LinearLayout.LayoutParams(0, -2, 1));
+              TextView gear = new TextView(this); gear.setText("\u2699\ufe0f"); gear.setTextSize(24); gear.setPadding(dp(12), dp(8), dp(4), dp(8)); gear.setOnClickListener(v -> settings()); top.addView(gear);
+              home.addView(top);
+              grid = new GridView(this); grid.setNumColumns(4); grid.setVerticalSpacing(dp(6)); home.addView(grid, new LinearLayout.LayoutParams(-1, 0, 1));
+              root.addView(web); root.addView(home); web.setVisibility(View.GONE); setContentView(root);
+              search.addTextChangedListener(new TextWatcher() {
+                public void beforeTextChanged(CharSequence s, int a, int c, int d) {}
+                public void onTextChanged(CharSequence s, int a, int c, int d) { refresh(); }
+                public void afterTextChanged(Editable e) {}
+              });
+              setup(); web.loadUrl(SITE);
               if (Build.VERSION.SDK_INT >= 23) requestPermissions(new String[]{"android.permission.CAMERA","android.permission.RECORD_AUDIO","android.permission.ACCESS_FINE_LOCATION"}, 1);
             }
 
-            void button(LinearLayout bar, String text, View.OnClickListener l) {
-              Button x = new Button(this); x.setText(text); x.setAllCaps(false); x.setTextColor(Color.WHITE); x.setBackgroundColor(Color.rgb(23,32,58)); x.setOnClickListener(l);
-              bar.addView(x, new LinearLayout.LayoutParams(0, -2, 1));
+            @Override protected void onResume() { super.onResume(); load(); }
+            @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); search.setText(""); showHome(); }
+
+            int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density); }
+            GradientDrawable round(int color) { GradientDrawable g = new GradientDrawable(); g.setColor(color); g.setCornerRadius(dp(22)); return g; }
+            Drawable letter(String text, int color) {
+              int n = dp(56); Bitmap bm = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888); Canvas c = new Canvas(bm); Paint p = new Paint(1);
+              p.setColor(color); c.drawRoundRect(new RectF(0, 0, n, n), dp(16), dp(16), p);
+              p.setColor(Color.WHITE); p.setTextSize(n * 0.5f); p.setTextAlign(Paint.Align.CENTER); c.drawText(text, n / 2f, n / 2f - (p.ascent() + p.descent()) / 2, p);
+              return new BitmapDrawable(getResources(), bm);
             }
 
+            /* collect phone apps and the apps on the website */
+            void load() {
+              apps.clear();
+              apps.put("web:", new App("web:", "HP OS", getApplicationInfo().loadIcon(getPackageManager())));
+              try {
+                JSONArray w = new JSONArray(prefs.getString("web", "[]"));
+                for (int i = 0; i < w.length(); i++) {
+                  String name = w.getJSONArray(i).getString(0), icon = w.getJSONArray(i).getString(1);
+                  if (icon.isEmpty()) icon = name.substring(0, 1);
+                  apps.put("web:" + name, new App("web:" + name, name, letter(icon, 0xff1e293b)));
+                }
+              } catch (Exception e) {}
+              PackageManager pm = getPackageManager();
+              List<ResolveInfo> found = pm.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0);
+              Collections.sort(found, new ResolveInfo.DisplayNameComparator(pm));
+              for (ResolveInfo r : found) {
+                if (r.activityInfo.packageName.equals(getPackageName())) continue;
+                String key = r.activityInfo.packageName + "/" + r.activityInfo.name;
+                apps.put(key, new App(key, r.loadLabel(pm).toString(), r.loadIcon(pm)));
+              }
+              try { items = new JSONArray(prefs.getString("items", "[]")); } catch (Exception e) { items = new JSONArray(); }
+              Set<String> placed = new HashSet<>(); JSONArray clean = new JSONArray();
+              try {
+                for (int i = 0; i < items.length(); i++) {
+                  Object o = items.get(i);
+                  if (o instanceof String) { if (apps.containsKey(o) && placed.add((String) o)) clean.put(o); continue; }
+                  JSONObject f = (JSONObject) o; JSONArray keep = new JSONArray(), in = f.getJSONArray("apps");
+                  for (int j = 0; j < in.length(); j++) if (apps.containsKey(in.getString(j)) && placed.add(in.getString(j))) keep.put(in.getString(j));
+                  if (keep.length() > 0) clean.put(f.put("apps", keep));
+                }
+              } catch (Exception e) {}
+              for (String k : apps.keySet()) if (!placed.contains(k)) clean.put(k);
+              items = clean; refresh();
+            }
+
+            void save() { prefs.edit().putString("items", items.toString()).apply(); }
+
+            void refresh() {
+              String q = search.getText().toString().trim().toLowerCase();
+              shown.clear();
+              if (q.isEmpty()) for (int i = 0; i < items.length(); i++) shown.add(items.opt(i));
+              else for (App a : apps.values()) if (a.label.toLowerCase().contains(q)) shown.add(a.key);
+              int at = grid.getFirstVisiblePosition();
+              grid.setAdapter(adapter(shown, null)); grid.setSelection(at);
+            }
+
+            Drawable folderIcon(JSONObject f) {
+              int n = dp(56); Bitmap bm = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888); Canvas c = new Canvas(bm); Paint p = new Paint(1);
+              p.setColor(0xbb334155); c.drawRoundRect(new RectF(0, 0, n, n), dp(16), dp(16), p);
+              JSONArray in = f.optJSONArray("apps");
+              for (int i = 0; i < Math.min(4, in.length()); i++) {
+                Drawable d = apps.get(in.optString(i)).icon.getConstantState().newDrawable().mutate();
+                int x = dp(6) + (i % 2) * dp(24), y = dp(6) + (i / 2) * dp(24); d.setBounds(x, y, x + dp(20), y + dp(20)); d.draw(c);
+              }
+              return new BitmapDrawable(getResources(), bm);
+            }
+
+            /* one grid for the home screen (folder == null) and for an open folder */
+            BaseAdapter adapter(final List<Object> list, final Dialog folder) {
+              return new BaseAdapter() {
+                public int getCount() { return list.size(); }
+                public Object getItem(int i) { return list.get(i); }
+                public long getItemId(int i) { return i; }
+                public View getView(int i, View old, ViewGroup parent) {
+                  final Object o = list.get(i);
+                  TextView t = new TextView(MainActivity.this);
+                  boolean isFolder = o instanceof JSONObject; App a = isFolder ? null : apps.get((String) o);
+                  Drawable icon = isFolder ? folderIcon((JSONObject) o) : a.icon; icon.setBounds(0, 0, dp(56), dp(56));
+                  t.setCompoundDrawables(null, icon, null, null);
+                  t.setText(isFolder ? ((JSONObject) o).optString("name") : a.label);
+                  t.setTextColor(Color.WHITE); t.setShadowLayer(4, 0, 1, Color.BLACK); t.setGravity(Gravity.CENTER); t.setMaxLines(2); t.setMinLines(2); t.setTextSize(12); t.setPadding(2, dp(10), 2, dp(4));
+                  t.setOnClickListener(v -> { if (isFolder) openFolder((JSONObject) o); else { if (folder != null) folder.dismiss(); launch(a); } });
+                  t.setOnLongClickListener(v -> {
+                    if (folder != null) { takeOut((String) o); folder.dismiss(); return true; }
+                    if (isFolder || search.length() > 0) return true;
+                    v.startDragAndDrop(null, new View.DragShadowBuilder(v), o, 0); return true;
+                  });
+                  if (folder == null) t.setOnDragListener((v, e) -> {
+                    if (e.getAction() == DragEvent.ACTION_DRAG_ENTERED) v.setBackground(round(0x66ffffff));
+                    if (e.getAction() == DragEvent.ACTION_DRAG_EXITED || e.getAction() == DragEvent.ACTION_DRAG_ENDED) v.setBackground(null);
+                    if (e.getAction() == DragEvent.ACTION_DRAG_LOCATION) { if (v.getBottom() > grid.getHeight() - dp(40)) grid.smoothScrollBy(dp(60), 200); else if (v.getTop() < dp(40)) grid.smoothScrollBy(-dp(60), 200); }
+                    if (e.getAction() == DragEvent.ACTION_DROP) { final String from = (String) e.getLocalState(); grid.post(() -> merge(from, o)); }
+                    return true;
+                  });
+                  return t;
+                }
+              };
+            }
+
+            void merge(String from, Object to) {
+              if (from.equals(to)) return;
+              try {
+                JSONArray next = new JSONArray();
+                for (int i = 0; i < items.length(); i++) {
+                  Object o = items.get(i);
+                  if (o.equals(from)) continue;
+                  if (o == to || (to instanceof String && o.equals(to))) {
+                    if (o instanceof JSONObject) ((JSONObject) o).getJSONArray("apps").put(from);
+                    else o = new JSONObject().put("name", "Folder").put("apps", new JSONArray().put(o).put(from));
+                  }
+                  next.put(o);
+                }
+                items = next; save(); refresh();
+              } catch (Exception e) {}
+            }
+
+            void takeOut(String key) {
+              try {
+                for (int i = 0; i < items.length(); i++) if (items.get(i) instanceof JSONObject) {
+                  JSONArray in = items.getJSONObject(i).getJSONArray("apps"), keep = new JSONArray();
+                  for (int j = 0; j < in.length(); j++) if (!in.getString(j).equals(key)) keep.put(in.getString(j));
+                  items.getJSONObject(i).put("apps", keep);
+                }
+                items.put(key); save(); load();
+              } catch (Exception e) {}
+            }
+
+            void openFolder(JSONObject f) {
+              Dialog d = new Dialog(this); d.requestWindowFeature(Window.FEATURE_NO_TITLE);
+              LinearLayout box = new LinearLayout(this); box.setOrientation(1); box.setPadding(dp(14), dp(14), dp(14), dp(14)); box.setBackground(round(0xee1e293b));
+              EditText name = new EditText(this); name.setText(f.optString("name")); name.setSingleLine(); name.setGravity(Gravity.CENTER); name.setTextColor(Color.WHITE); box.addView(name);
+              List<Object> list = new ArrayList<>(); JSONArray in = f.optJSONArray("apps"); for (int i = 0; i < in.length(); i++) list.add(in.optString(i));
+              GridView g = new GridView(this); g.setNumColumns(3); g.setAdapter(adapter(list, d)); box.addView(g, new LinearLayout.LayoutParams(dp(290), dp(300)));
+              TextView hint = new TextView(this); hint.setText("Hold an app to take it out"); hint.setTextColor(0xff94a3b8); hint.setGravity(Gravity.CENTER); box.addView(hint);
+              d.setContentView(box); d.getWindow().setBackgroundDrawable(new ColorDrawable(0));
+              d.setOnDismissListener(x -> { try { f.put("name", name.getText().toString()); } catch (Exception e) {} save(); refresh(); });
+              d.show();
+            }
+
+            void launch(App a) {
+              if (a.key.startsWith("web:")) {
+                home.setVisibility(View.GONE); web.setVisibility(View.VISIBLE);
+                String n = JSONObject.quote(a.key.substring(4));
+                web.evaluateJavascript("(function(){var n=" + n + ";[].forEach.call(document.querySelectorAll('.modal'),function(m){var c=m.querySelector('.close-btn');if(m.getClientRects().length&&c)c.click()});if(!n)return;var t=[].filter.call(document.querySelectorAll('.tile-app'),function(e){return e.dataset.key===n})[0];if(t)t.click()})()", null);
+                return;
+              }
+              String[] p = a.key.split("/", 2);
+              open(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setClassName(p[0], p[1]).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            }
+
+            void settings() {
+              String[] options = {"Set HP OS as default home", "Change wallpaper", "Reload HP OS website", "Reset folders"};
+              new AlertDialog.Builder(this).setTitle("HP OS Settings").setItems(options, (d, i) -> {
+                if (i == 0) open(new Intent(Settings.ACTION_HOME_SETTINGS));
+                if (i == 1) open(new Intent(Intent.ACTION_SET_WALLPAPER));
+                if (i == 2) { web.clearCache(false); web.loadUrl(SITE); }
+                if (i == 3) { prefs.edit().remove("items").apply(); load(); }
+              }).show();
+            }
+
+            void showHome() { web.setVisibility(View.GONE); home.setVisibility(View.VISIBLE); }
             void open(Intent i) { try { startActivity(i); } catch (Exception e) { Toast.makeText(this, "Cannot open this", 0).show(); } }
+
+            /* read the website's app list so new web apps show up by themselves */
+            void readWebApps() {
+              web.postDelayed(() -> web.evaluateJavascript("(function(){return [].map.call(document.querySelectorAll('.tile-app'),function(t){var i=t.querySelector('i');return [t.dataset.key||'',i?i.textContent.trim():'']}).filter(function(a){return a[0]})})()", v -> {
+                if (v == null || v.length() < 5 || v.equals(prefs.getString("web", ""))) return;
+                prefs.edit().putString("web", v).apply(); load();
+              }), 3000);
+            }
 
             void setup() {
               WebSettings s = web.getSettings();
@@ -99,12 +265,10 @@ jobs:
               CookieManager.getInstance().setAcceptThirdPartyCookies(web, true);
               web.setWebViewClient(new WebViewClient() {
                 @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
-                  if (r.getUrl().toString().startsWith(SITE) || !r.isForMainFrame()) return false;
+                  if (r.getUrl().toString().startsWith(SITE + "/") || r.getUrl().toString().equals(SITE) || !r.isForMainFrame()) return false;
                   open(new Intent(Intent.ACTION_VIEW, r.getUrl())); return true;
                 }
-                @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
-                  if (r.isForMainFrame()) v.loadData("<body style='background:%230b1020;color:white;font-size:20px;padding:30px'>HP OS cannot be reached. Check the internet and tap Reload.</body>", "text/html", "utf-8");
-                }
+                @Override public void onPageFinished(WebView v, String url) { readWebApps(); }
               });
               web.setWebChromeClient(new WebChromeClient() {
                 @Override public void onPermissionRequest(PermissionRequest r) { if (r.getOrigin().toString().startsWith(SITE)) r.grant(r.getResources()); else r.deny(); }
@@ -115,47 +279,20 @@ jobs:
                   try { startActivityForResult(p.createIntent(), 2); } catch (Exception e) { picker = null; return false; }
                   return true;
                 }
-                @Override public void onShowCustomView(View v, CustomViewCallback c) { full = v; ((ViewGroup) getWindow().getDecorView()).addView(v); v.setBackgroundColor(Color.BLACK); }
+                @Override public void onShowCustomView(View v, CustomViewCallback c) { full = v; v.setBackgroundColor(Color.BLACK); ((ViewGroup) getWindow().getDecorView()).addView(v); }
                 @Override public void onHideCustomView() { if (full != null) ((ViewGroup) getWindow().getDecorView()).removeView(full); full = null; }
               });
-              web.setDownloadListener((url, agent, disposition, type, length) -> {
-                if (url.startsWith("http")) open(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
-                else Toast.makeText(this, "Open the site in Chrome to save this file", 1).show();
-              });
+              web.setBackgroundColor(0xff0b1020);
             }
 
             @Override protected void onActivityResult(int code, int result, Intent data) {
               if (code == 2 && picker != null) { picker.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result, data)); picker = null; }
             }
 
-            void load() {
-              final PackageManager pm = getPackageManager();
-              apps = pm.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0);
-              Collections.sort(apps, new ResolveInfo.DisplayNameComparator(pm));
-              grid.setNumColumns(4); grid.setPadding(8, 40, 8, 8);
-              grid.setAdapter(new BaseAdapter() {
-                public int getCount() { return apps.size(); }
-                public Object getItem(int i) { return apps.get(i); }
-                public long getItemId(int i) { return i; }
-                public View getView(int i, View old, ViewGroup parent) {
-                  TextView t = old != null ? (TextView) old : new TextView(MainActivity.this);
-                  android.graphics.drawable.Drawable icon = apps.get(i).loadIcon(pm);
-                  int size = (int) (52 * getResources().getDisplayMetrics().density); icon.setBounds(0, 0, size, size);
-                  t.setCompoundDrawables(null, icon, null, null); t.setText(apps.get(i).loadLabel(pm));
-                  t.setTextColor(Color.WHITE); t.setGravity(Gravity.CENTER); t.setLines(2); t.setTextSize(12); t.setPadding(4, 16, 4, 16);
-                  return t;
-                }
-              });
-              grid.setOnItemClickListener((p, v, i, id) -> {
-                ActivityInfo a = apps.get(i).activityInfo;
-                open(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setClassName(a.packageName, a.name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-              });
-            }
-
             @Override public void onBackPressed() {
               if (full != null) { ((ViewGroup) getWindow().getDecorView()).removeView(full); full = null; return; }
-              if (grid.getVisibility() == View.VISIBLE) { grid.setVisibility(View.GONE); web.setVisibility(View.VISIBLE); return; }
-              web.evaluateJavascript("(function(){var m=[].slice.call(document.querySelectorAll('.modal')).filter(function(e){return e.getClientRects().length}).pop();if(!m)return false;var c=m.querySelector('.close-btn');if(c)c.click();return true})()", null);
+              if (web.getVisibility() != View.VISIBLE) { search.setText(""); return; }
+              web.evaluateJavascript("(function(){var m=[].slice.call(document.querySelectorAll('.modal')).filter(function(e){return e.getClientRects().length}).pop();if(!m)return false;var c=m.querySelector('.close-btn');if(c)c.click();return true})()", r -> { if (!"true".equals(r)) showHome(); });
             }
           }
           E5

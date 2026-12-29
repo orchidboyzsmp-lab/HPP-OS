@@ -64,7 +64,7 @@ jobs:
           }
           END_PKG
       - name: Build HPOS.exe
-        run: cd desktop-app && npm install && npx electron-builder --win --publish never
+        run: cd desktop-app && mkdir -p build && curl -fsSL --retry 6 --retry-delay 20 --retry-all-errors https://hpp-os.onrender.com/icon-512.png -o build/icon.png && npm install && npx electron-builder --win --publish never
       - name: Publish download
         env:
           GH_TOKEN: ${{ github.token }}
