@@ -106,25 +106,17 @@ jobs:
               return new BitmapDrawable(getResources(), bm);
             }
 
-            /* collect phone apps and the apps on the website */
+            /* one HP OS tile for the website, then the apps installed on the device */
             void load() {
               apps.clear();
               apps.put("web:", new App("web:", "HP OS", getApplicationInfo().loadIcon(getPackageManager())));
-              try {
-                JSONArray w = new JSONArray(prefs.getString("web", "[]"));
-                for (int i = 0; i < w.length(); i++) {
-                  String name = w.getJSONArray(i).getString(0), icon = w.getJSONArray(i).getString(1);
-                  if (icon.isEmpty()) icon = name.substring(0, 1);
-                  apps.put("web:" + name, new App("web:" + name, name, letter(icon, 0xff1e293b)));
-                }
-              } catch (Exception e) {}
               PackageManager pm = getPackageManager();
               List<ResolveInfo> found = new ArrayList<>(pm.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0));
               Set<String> names = new HashSet<>(); for (ResolveInfo r : found) names.add(r.activityInfo.packageName);
               for (ResolveInfo r : pm.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory("android.intent.category.LEANBACK_LAUNCHER"), 0)) if (names.add(r.activityInfo.packageName)) found.add(r);
               Collections.sort(found, new ResolveInfo.DisplayNameComparator(pm));
               for (ResolveInfo r : found) {
-                if (r.activityInfo.packageName.equals(getPackageName())) continue;
+                if (r.activityInfo.packageName.startsWith("com.hpos.")) continue;
                 String key = r.activityInfo.packageName + "/" + r.activityInfo.name;
                 apps.put(key, new App(key, r.loadLabel(pm).toString(), r.loadIcon(pm)));
               }
@@ -151,7 +143,7 @@ jobs:
               if (q.isEmpty()) for (int i = 0; i < items.length(); i++) shown.add(items.opt(i));
               else for (App a : apps.values()) if (a.label.toLowerCase().contains(q)) shown.add(a.key);
               int at = grid.getFirstVisiblePosition();
-              grid.setAdapter(adapter(shown, null)); grid.setSelection(at);
+              grid.setAdapter(adapter(shown, null)); remoteOk(grid); grid.setSelection(at);
             }
 
             Drawable folderIcon(JSONObject f) {
@@ -163,6 +155,13 @@ jobs:
                 int x = dp(6) + (i % 2) * dp(24), y = dp(6) + (i / 2) * dp(24); d.setBounds(x, y, x + dp(20), y + dp(20)); d.draw(c);
               }
               return new BitmapDrawable(getResources(), bm);
+            }
+
+            /* TV remote: the grid keeps the focus, so pass OK and hold-OK on to the selected app */
+            void remoteOk(GridView g) {
+              g.setSelector(round(0x66ffffff));
+              g.setOnItemClickListener((p, v, i, id) -> v.performClick());
+              g.setOnItemLongClickListener((p, v, i, id) -> v.performLongClick());
             }
 
             /* one grid for the home screen (folder == null) and for an open folder */
@@ -179,7 +178,7 @@ jobs:
                   t.setCompoundDrawables(null, icon, null, null);
                   t.setText(isFolder ? ((JSONObject) o).optString("name") : a.label);
                   t.setTextColor(Color.WHITE); t.setShadowLayer(4, 0, 1, Color.BLACK); t.setGravity(Gravity.CENTER); t.setMaxLines(2); t.setMinLines(2); t.setTextSize(12); t.setPadding(2, dp(10), 2, dp(4));
-                  t.setFocusable(true); t.setOnFocusChangeListener((v, has) -> v.setBackground(has ? round(0x66ffffff) : null));
+                  t.setFocusable(false);
                   t.setOnClickListener(v -> { if (isFolder) openFolder((JSONObject) o); else { if (folder != null) folder.dismiss(); launch(a); } });
                   t.setOnLongClickListener(v -> {
                     if (folder != null) { takeOut((String) o); folder.dismiss(); return true; }
@@ -241,7 +240,7 @@ jobs:
               LinearLayout box = new LinearLayout(this); box.setOrientation(1); box.setPadding(dp(14), dp(14), dp(14), dp(14)); box.setBackground(round(0xee1e293b));
               EditText name = new EditText(this); name.setText(f.optString("name")); name.setSingleLine(); name.setGravity(Gravity.CENTER); name.setTextColor(Color.WHITE); box.addView(name);
               List<Object> list = new ArrayList<>(); JSONArray in = f.optJSONArray("apps"); for (int i = 0; i < in.length(); i++) list.add(in.optString(i));
-              GridView g = new GridView(this); g.setNumColumns(3); g.setAdapter(adapter(list, d)); box.addView(g, new LinearLayout.LayoutParams(dp(290), dp(300)));
+              GridView g = new GridView(this); g.setNumColumns(3); g.setAdapter(adapter(list, d)); remoteOk(g); box.addView(g, new LinearLayout.LayoutParams(dp(290), dp(300)));
               TextView hint = new TextView(this); hint.setText("Hold an app to take it out"); hint.setTextColor(0xff94a3b8); hint.setGravity(Gravity.CENTER); box.addView(hint);
               d.setContentView(box); d.getWindow().setBackgroundDrawable(new ColorDrawable(0));
               d.setOnDismissListener(x -> { try { f.put("name", name.getText().toString()); } catch (Exception e) {} save(); refresh(); });
@@ -249,12 +248,7 @@ jobs:
             }
 
             void launch(App a) {
-              if (a.key.startsWith("web:")) {
-                home.setVisibility(View.GONE); web.setVisibility(View.VISIBLE);
-                String n = JSONObject.quote(a.key.substring(4));
-                web.evaluateJavascript("(function(){var n=" + n + ";[].forEach.call(document.querySelectorAll('.modal'),function(m){var c=m.querySelector('.close-btn');if(m.getClientRects().length&&c)c.click()});if(!n)return;var t=[].filter.call(document.querySelectorAll('.tile-app'),function(e){return e.dataset.key===n})[0];if(t)t.click()})()", null);
-                return;
-              }
+              if (a.key.equals("web:")) { home.setVisibility(View.GONE); web.setVisibility(View.VISIBLE); web.requestFocus(); return; }
               String[] p = a.key.split("/", 2);
               open(new Intent(Intent.ACTION_MAIN).setClassName(p[0], p[1]).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             }
@@ -269,15 +263,26 @@ jobs:
               }).show();
             }
 
-            void showHome() { web.setVisibility(View.GONE); home.setVisibility(View.VISIBLE); }
+            void showHome() { web.setVisibility(View.GONE); home.setVisibility(View.VISIBLE); if (isTv()) grid.requestFocus(); }
             void open(Intent i) { try { startActivity(i); } catch (Exception e) { Toast.makeText(this, "Cannot open this", 0).show(); } }
 
-            /* read the website's app list so new web apps show up by themselves */
-            void readWebApps() {
-              web.postDelayed(() -> web.evaluateJavascript("(function(){return [].map.call(document.querySelectorAll('.tile-app'),function(t){var i=t.querySelector('i');return [t.dataset.key||'',i?i.textContent.trim():'']}).filter(function(a){return a[0]})})()", v -> {
-                if (v == null || v.length() < 5 || v.equals(prefs.getString("web", ""))) return;
-                prefs.edit().putString("web", v).apply(); load();
-              }), 3000);
+            boolean isTv() { return (getResources().getConfiguration().uiMode & 15) == 4 || !getPackageManager().hasSystemFeature("android.hardware.touchscreen"); }
+
+            /* TV remote inside the website: arrows move a blue outline, OK clicks */
+            void tvRemote() {
+              if (!isTv()) return;
+              web.evaluateJavascript(
+                "(function(){if(window.__tv)return;window.__tv=1;" +
+                "var s=document.createElement('style');s.textContent=':focus{outline:4px solid #38bdf8!important;outline-offset:2px}';document.head.appendChild(s);" +
+                "function list(){var m=[].filter.call(document.querySelectorAll('.modal'),function(e){return e.getClientRects().length}).pop();" +
+                "return [].filter.call((m||document).querySelectorAll('a[href],button,input,select,textarea,[onclick],[tabindex]'),function(e){var r=e.getBoundingClientRect();if(!r.width||!r.height||getComputedStyle(e).visibility==='hidden')return false;if(e.tabIndex<0)e.tabIndex=0;return true})}" +
+                "addEventListener('keydown',function(k){if(k.defaultPrevented)return;var a=document.activeElement,tag=a?a.tagName:'';" +
+                "if(k.key==='Enter'){if(a&&a!==document.body&&!/^(INPUT|TEXTAREA|SELECT|BUTTON|A)$/.test(tag)){k.preventDefault();a.click()}return}" +
+                "var d={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[k.key];if(!d||(d[0]&&/^(INPUT|TEXTAREA)$/.test(tag)))return;" +
+                "var all=list();if(!all.length)return;var best=null,score=1e9;" +
+                "if(all.indexOf(a)<0)best=all[0];else{var c=a.getBoundingClientRect();all.forEach(function(e){if(e===a)return;var r=e.getBoundingClientRect(),x=(r.left+r.right-c.left-c.right)/2,y=(r.top+r.bottom-c.top-c.bottom)/2,f=x*d[0]+y*d[1];if(f<5)return;var v=f+3*Math.abs(x*d[1]+y*d[0]);if(v<score){score=v;best=e}})}" +
+                "k.preventDefault();if(best){best.focus();best.scrollIntoView({block:'nearest',inline:'nearest'})}else scrollBy(d[0]*200,d[1]*200)});" +
+                "})()", null);
             }
 
             void setup() {
@@ -293,7 +298,7 @@ jobs:
                   if (Build.VERSION.SDK_INT >= 24 || url.equals(SITE) || url.startsWith(SITE + "/")) return false;
                   open(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); return true;
                 }
-                @Override public void onPageFinished(WebView v, String url) { readWebApps(); }
+                @Override public void onPageFinished(WebView v, String url) { tvRemote(); }
               });
               web.setWebChromeClient(new WebChromeClient() {
                 @Override public void onPermissionRequest(PermissionRequest r) { if (r.getOrigin().toString().startsWith(SITE)) r.grant(r.getResources()); else r.deny(); }
